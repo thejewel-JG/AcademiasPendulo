@@ -200,8 +200,9 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCampus, onOpenConsultation
               Enlaces Rápidos
             </h4>
             <ul className="space-y-2 text-gray-400 text-xs">
-              <li><a href="#cursos" className="hover:text-[#FF4D4D] transition-colors inline-block py-1.5 min-h-[36px]">Oferta Formativa</a></li>
-              <li><a href="#instalaciones" className="hover:text-[#FF4D4D] transition-colors inline-block py-1.5 min-h-[36px]">Nuestras Instalaciones</a></li>
+              <li><a href="/formacion-profesional-dual" target="_blank" rel="noopener noreferrer" className="hover:text-[#FF4D4D] transition-colors font-semibold text-gray-200 inline-block py-1.5 min-h-[36px]">FP Dual y Certificados Grado C</a></li>
+              <li><a href="#especialidades" className="hover:text-[#FF4D4D] transition-colors inline-block py-1.5 min-h-[36px]">Oferta Formativa</a></li>
+              <li><a href="#talleres" className="hover:text-[#FF4D4D] transition-colors inline-block py-1.5 min-h-[36px]">Nuestras Instalaciones</a></li>
               <li>
                 {onOpenWorkWithUs ? (
                   <button

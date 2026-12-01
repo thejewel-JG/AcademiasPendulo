@@ -63,10 +63,10 @@ export const CompaniesAndTestimonials: React.FC = () => {
               <Building2 className="w-3.5 h-3.5 text-red-600" /> Orientación y Salidas Profesionales
             </div>
             <h2 className="font-display text-3xl font-extrabold text-gray-900 tracking-tight">
-              Formación Práctica enfocada a la Empleabilidad Real
+              Formación Dual y Contacto Real con el Taller
             </h2>
             <p className="text-sm text-gray-600 leading-relaxed max-w-2xl mx-auto">
-              Todos nuestros Certificados de Profesionalidad incluyen un <strong>módulo obligatorio de prácticas profesionales no laborales en empresas</strong> de Almería. Consulta en nuestra secretaría los convenios activos en tu especialidad.
+              Nuestros <strong>Certificados Profesionales de Grado C</strong> integran fase de <strong>formación en empresa u organismo equiparado</strong> conforme al marco de la FP Dual (RD 659/2023). Consulta en Secretaría las condiciones y empresas colaboradoras en cada convocatoria.
             </p>
           </div>
         ) : (

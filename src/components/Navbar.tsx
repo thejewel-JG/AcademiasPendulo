@@ -197,10 +197,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
 
               {activeDropdown === 'certificados' && (
-                <div className="absolute top-full left-0 w-64 bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-100 border-t-4 border-t-[#DC2626] py-2 text-xs font-semibold animate-in fade-in slide-in-from-top-2 duration-200 z-50">
-                  <a href="#certificados" className="block px-4 py-2.5 hover:bg-red-50 text-gray-900 hover:text-[#DC2626] transition-colors rounded-lg mx-1">¿Qué es un Certificado?</a>
+                <div className="absolute top-full left-0 w-72 bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-100 border-t-4 border-t-[#DC2626] py-2 text-xs font-semibold animate-in fade-in slide-in-from-top-2 duration-200 z-50">
+                  <a href="/formacion-profesional-dual" target="_blank" rel="noopener noreferrer" className="block px-4 py-2.5 hover:bg-red-50 text-[#DC2626] font-extrabold transition-colors rounded-lg mx-1">Guía FP Dual y Grado C (Nueva Pestaña)</a>
+                  <a href="#certificados" className="block px-4 py-2.5 hover:bg-red-50 text-gray-900 hover:text-[#DC2626] transition-colors rounded-lg mx-1">¿Qué es un Certificado Profesional?</a>
                   <a href="#certificados" className="block px-4 py-2.5 hover:bg-red-50 text-gray-900 hover:text-[#DC2626] transition-colors rounded-lg mx-1">Niveles de Acceso 1, 2 y 3</a>
-                  <a href="#certificados" className="block px-4 py-2.5 hover:bg-red-50 text-gray-900 hover:text-[#DC2626] transition-colors rounded-lg mx-1">Convocatorias Junta de Andalucía</a>
                 </div>
               )}
             </div>
@@ -367,11 +367,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>33 Especialidades Oficiales</span>
             </a>
             <a 
+              href="/formacion-profesional-dual"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-[#DC2626] min-h-[50px]"
+            >
+              <span>FP Dual y Certificados Grado C</span>
+            </a>
+            <a 
               href="#certificados" 
               onClick={() => setMobileMenuOpen(false)} 
               className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
             >
-              <span>Certificados de Profesionalidad</span>
+              <span>Certificados Profesionales (Grado C)</span>
             </a>
             <a 
               href="#talleres" 

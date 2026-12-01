@@ -1,11 +1,12 @@
 # ==============================================================================
-# ROBOTS.TXT — ACADEMIAS PÉNDULO (https://academiaspendulo.com)
+# ROBOTS.TXT — ACADEMIAS PÉNDULO (https://penduloformacion.com)
 # Configuración técnica de rastreo e indexación para buscadores y motores de IA
 # ==============================================================================
 
 # 1. Reglas generales para todos los rastreadores legítimos
 User-agent: *
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -28,6 +29,7 @@ Disallow: /uploads/justificantes/
 # 2. Rastreador oficial de Google (Googlebot)
 User-agent: Googlebot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -40,6 +42,7 @@ Disallow: /uploads/
 # 3. Rastreador oficial de Microsoft Bing (Bingbot)
 User-agent: Bingbot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -53,6 +56,7 @@ Disallow: /uploads/
 # Autorizado explícitamente para descubrimiento de contenidos públicos en búsquedas de IA
 User-agent: OAI-SearchBot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -63,4 +67,4 @@ Disallow: /campus
 Disallow: /uploads/
 
 # 5. Localización oficial del mapa del sitio XML
-Sitemap: https://academiaspendulo.com/sitemap.xml
+Sitemap: https://penduloformacion.com/sitemap.xml

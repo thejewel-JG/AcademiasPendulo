@@ -26,7 +26,7 @@ import {
 } from './progressEngine.js';
 import { generateInscriptionPDF } from './pdfInscriptionGenerator.js';
 import PDFDocument from 'pdfkit';
-import { renderCoursePage, renderCatalogPage, renderSitemapXml, renderRobotsTxt, CENTER_INFO } from './seoRenderer.js';
+import { renderCoursePage, renderCatalogPage, renderFpDualPage, renderSitemapXml, renderRobotsTxt, CENTER_INFO } from './seoRenderer.js';
 import {
   DEFAULT_AUTOREPLY_TEMPLATE,
   startWhatsappBot,
@@ -8119,6 +8119,25 @@ app.get('/robots.txt', (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24h
   res.send(content);
+});
+
+// 2.5 SSR Informative Page: Formación Profesional Dual & Grado C (/formacion-profesional-dual)
+app.get('/formacion-profesional-dual', async (req, res, next) => {
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const courses = await query(`
+      SELECT id, codigo, nombre, slug, nivel, estado_disponibilidad, estado_publicacion
+      FROM especialidades
+      WHERE estado_publicacion IN ('PUBLICADO', 'NO_DISPONIBLE')
+      ORDER BY orden_visualizacion ASC, codigo ASC
+    `);
+    const html = renderFpDualPage(courses || [], baseUrl);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(html);
+  } catch (error) {
+    console.error('Error rendering /formacion-profesional-dual page:', error);
+    next();
+  }
 });
 
 // 3. SSR Catalog Index (/cursos)

@@ -3,6 +3,8 @@ import { CheckCircle2, X, Download } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { CredibilitySection } from './components/CredibilitySection';
+import { FpDualHomepageSection } from './components/FpDualHomepageSection';
+import { FpDualInfoPage } from './components/FpDualInfoPage';
 import { SpecialtiesGrid } from './components/SpecialtiesGrid';
 import { CertificatesGuide } from './components/CertificatesGuide';
 import { WorkshopsGallery } from './components/WorkshopsGallery';
@@ -58,6 +60,9 @@ function MainAppContent() {
   const [inscriptionCourseTitle, setInscriptionCourseTitle] = useState<string>('');
   const [inscriptionCourseId, setInscriptionCourseId] = useState<string>('');
   const [successInscriptionAlert, setSuccessInscriptionAlert] = useState<{ requestNumber: string; courseName: string } | null>(null);
+  const [isFpDualPage, setIsFpDualPage] = useState<boolean>(
+    () => window.location.pathname.replace(/\/$/, '') === '/formacion-profesional-dual'
+  );
 
   const { isCampusRoute, currentUser, currentView, navigateTo, campusTheme } = useCampus();
 
@@ -73,9 +78,20 @@ function MainAppContent() {
   const handleCloseCourse = () => {
     setSelectedCourse(null);
     if (window.location.pathname.startsWith('/cursos/')) {
-      window.history.pushState(null, '', '/cursos');
+      window.history.pushState(null, '', isFpDualPage ? '/formacion-profesional-dual' : '/cursos');
+    }
+    document.title = isFpDualPage
+      ? 'Formación Profesional Dual y Certificados Profesionales Grado C en Almería | Academias Péndulo'
+      : 'Academias Péndulo - Centro de Formación Profesional Almería';
+  };
+
+  const handleNavigateHome = () => {
+    setIsFpDualPage(false);
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
     }
     document.title = 'Academias Péndulo - Centro de Formación Profesional Almería';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectCourseById = (courseId: string) => {
@@ -92,6 +108,13 @@ function MainAppContent() {
   useEffect(() => {
     const handleLocation = () => {
       const path = window.location.pathname;
+      const cleanPath = path.replace(/\/$/, '');
+
+      if (cleanPath === '/formacion-profesional-dual') {
+        setIsFpDualPage(true);
+        return;
+      }
+      setIsFpDualPage(false);
 
       // Public course deep-linking support
       if (path === '/cursos' || path === '/cursos/') {
@@ -226,30 +249,8 @@ function MainAppContent() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-gray-800 selection:bg-red-100 selection:text-red-900">
-      {/* Navigation Header */}
-      <Navbar
-        onOpenCampus={() => navigateTo('login')}
-        onSelectCourse={(course) => setSelectedCourse(course)}
-        onOpenConsultation={() => setIsInscriptionModalOpen(true)}
-        onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
-        onOpenEmploymentPool={() => setIsEmploymentPoolOpen(true)}
-        onOpenInscriptionModal={() => setIsInscriptionModalOpen(true)}
-      />
-
-      {/* Main Content Sections */}
-      <main>
-        {/* 1. Hero Section with dynamic floating form */}
-        <HeroSection
-          onOpenConsultation={() => setIsConsultationOpen(true)}
-          onSelectCourseById={handleSelectCourseById}
-          onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
-        />
-
-        {/* 2. Credibility Counters & Official Certifications */}
-        <CredibilitySection />
-
-        {/* 3. Grid of Specialties & Accordion Courses */}
-        <SpecialtiesGrid
+      {isFpDualPage ? (
+        <FpDualInfoPage
           onSelectCourse={handleOpenCourse}
           onOpenConsultation={() => setIsConsultationOpen(true)}
           onOpenInscription={(course) => {
@@ -257,35 +258,78 @@ function MainAppContent() {
             setInscriptionCourseId(course.id || course.code);
             setIsInscriptionModalOpen(true);
           }}
-        />
-
-        {/* 4. Official Certificates Guide with Tabs & Levels */}
-        <CertificatesGuide
-          onOpenConsultation={() => setIsConsultationOpen(true)}
-        />
-
-        {/* 5. Homologated Workshops & Equipment Gallery */}
-        <WorkshopsGallery />
-
-        {/* 6. Graduate Stories & FUNDAE Business Section */}
-        <CompaniesAndTestimonials />
-
-        {/* 7. Work With Us Banner */}
-        <WorkWithUsSection
+          onOpenCampus={() => navigateTo('login')}
+          onOpenEmploymentPool={() => setIsEmploymentPoolOpen(true)}
           onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
+          onNavigateHome={handleNavigateHome}
         />
+      ) : (
+        <>
+          {/* Navigation Header */}
+          <Navbar
+            onOpenCampus={() => navigateTo('login')}
+            onSelectCourse={(course) => setSelectedCourse(course)}
+            onOpenConsultation={() => setIsInscriptionModalOpen(true)}
+            onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
+            onOpenEmploymentPool={() => setIsEmploymentPoolOpen(true)}
+            onOpenInscriptionModal={() => setIsInscriptionModalOpen(true)}
+          />
 
-        {/* 8. Contact Form, Campus Location Map, and Direct Info */}
-        <ContactAndMapSection />
-      </main>
+          {/* Main Content Sections */}
+          <main>
+            {/* 1. Hero Section with dynamic floating form */}
+            <HeroSection
+              onOpenConsultation={() => setIsConsultationOpen(true)}
+              onSelectCourseById={handleSelectCourseById}
+              onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
+            />
 
-      {/* Footer */}
-      <Footer
-        onOpenCampus={() => navigateTo('login')}
-        onOpenConsultation={() => setIsConsultationOpen(true)}
-        onOpenEmploymentPool={() => setIsEmploymentPoolOpen(true)}
-        onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
-      />
+            {/* 2. Credibility Counters & Official Certifications */}
+            <CredibilitySection />
+
+            {/* 2.5. New FP Dual & Grado C Informative Banner (before course catalog) */}
+            <FpDualHomepageSection />
+
+            {/* 3. Grid of Specialties & Accordion Courses */}
+            <SpecialtiesGrid
+              onSelectCourse={handleOpenCourse}
+              onOpenConsultation={() => setIsConsultationOpen(true)}
+              onOpenInscription={(course) => {
+                setInscriptionCourseTitle(course.title);
+                setInscriptionCourseId(course.id || course.code);
+                setIsInscriptionModalOpen(true);
+              }}
+            />
+
+            {/* 4. Official Certificates Guide with Tabs & Levels */}
+            <CertificatesGuide
+              onOpenConsultation={() => setIsConsultationOpen(true)}
+            />
+
+            {/* 5. Homologated Workshops & Equipment Gallery */}
+            <WorkshopsGallery />
+
+            {/* 6. Graduate Stories & FUNDAE Business Section */}
+            <CompaniesAndTestimonials />
+
+            {/* 7. Work With Us Banner */}
+            <WorkWithUsSection
+              onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
+            />
+
+            {/* 8. Contact Form, Campus Location Map, and Direct Info */}
+            <ContactAndMapSection />
+          </main>
+
+          {/* Footer */}
+          <Footer
+            onOpenCampus={() => navigateTo('login')}
+            onOpenConsultation={() => setIsConsultationOpen(true)}
+            onOpenEmploymentPool={() => setIsEmploymentPoolOpen(true)}
+            onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
+          />
+        </>
+      )}
 
       {/* Floating Action Button */}
       <AssistantChatWidget

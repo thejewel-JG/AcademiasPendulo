@@ -142,7 +142,7 @@ export function renderCoursePage(course, baseUrl = BASE_URL) {
       'priceSpecification': {
         '@type': 'PriceSpecification',
         'priceCurrency': 'EUR',
-        'description': 'Curso subvencionado o precio a consultar en secretaría'
+        'description': 'Formación privada de pago — consultar tarifa vigente en Secretaría'
       }
     };
   }
@@ -544,6 +544,144 @@ ${JSON.stringify(schemaGraph, null, 2)}
 }
 
 /**
+ * Render SSR SEO-optimized page for /formacion-profesional-dual
+ */
+export function renderFpDualPage(courses = [], baseUrl = BASE_URL) {
+  let template = getIndexHtmlTemplate();
+
+  const pageUrl = `${baseUrl}/formacion-profesional-dual`;
+  const title = 'Formación Profesional Dual y Certificados Profesionales Grado C en Almería | Academias Péndulo';
+  const description = 'Guía oficial de Formación Profesional Dual y Certificados Profesionales de Grado C en automoción en Almería. Niveles 1, 2 y 3, requisitos, equivalencias RD 659/2023 y oferta privada en Academias Péndulo (Centro N.º 0400030892).';
+  const ogImage = 'https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989684/Technician_repairing_hybrid_vehi__202609092333_c8zabg.jpg';
+  const authorizedCodes = new Set(['TMVG0109', 'TMVG0209', 'TMVG0309', 'TMVG0409', 'TMVG0110']);
+  const gradoCCourses = (courses || []).filter(c => authorizedCodes.has(String(c.codigo || '').toUpperCase()));
+
+  const schemaGraph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      getOrganizationSchema(baseUrl),
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${pageUrl}#breadcrumb`,
+        'itemListElement': [
+          { '@type': 'ListItem', 'position': 1, 'name': 'Inicio', 'item': `${baseUrl}/` },
+          { '@type': 'ListItem', 'position': 2, 'name': 'Formación Profesional Dual y Grado C', 'item': pageUrl }
+        ]
+      },
+      {
+        '@type': 'Article',
+        '@id': `${pageUrl}#article`,
+        'headline': 'Formación Profesional Dual y Certificados Profesionales de Grado C en Automoción en Almería',
+        'description': description,
+        'inLanguage': 'es-ES',
+        'author': { '@id': `${baseUrl}/#organization` },
+        'publisher': { '@id': `${baseUrl}/#organization` },
+        'mainEntityOfPage': pageUrl,
+        'image': ogImage,
+        'about': [
+          'Formación Profesional Dual en Almería',
+          'Certificados Profesionales de Grado C',
+          'Certificados profesionales de mecánica y automoción',
+          'Real Decreto 659/2023',
+          'Ley Orgánica 3/2022 de Formación Profesional'
+        ]
+      },
+      {
+        '@type': 'ItemList',
+        '@id': `${pageUrl}#grado-c-catalog`,
+        'name': 'Certificados Profesionales de Grado C en Automoción autorizados en Academias Péndulo',
+        'numberOfItems': gradoCCourses.length,
+        'itemListElement': gradoCCourses.map((c, idx) => ({
+          '@type': 'ListItem',
+          'position': idx + 1,
+          'url': `${baseUrl}/cursos/${c.slug || String(c.codigo || '').toLowerCase()}`,
+          'name': `${c.codigo} - ${c.nombre}`
+        }))
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${pageUrl}#faq`,
+        'mainEntity': [
+          {
+            '@type': 'Question',
+            'name': '¿Qué es un Certificado Profesional de Grado C en automoción?',
+            'acceptedAnswer': {
+              '@type': 'Answer',
+              'text': 'Es una oferta oficial del Sistema de Formación Profesional (RD 659/2023) compuesta por módulos profesionales y fase de formación en empresa (FP Dual), con validez en toda España en niveles 1, 2 y 3.'
+            }
+          },
+          {
+            '@type': 'Question',
+            'name': '¿Los antiguos certificados de profesionalidad siguen siendo válidos?',
+            'acceptedAnswer': {
+              '@type': 'Answer',
+              'text': 'Sí. Conservan plena validez oficial en toda España y son equivalentes a los actuales Certificados Profesionales de Grado C en su mismo nivel (1, 2 o 3).'
+            }
+          },
+          {
+            '@type': 'Question',
+            'name': '¿Academias Péndulo ofrece formación privada o subvencionada?',
+            'acceptedAnswer': {
+              '@type': 'Answer',
+              'text': 'Academias Péndulo (Centro Autorizado N.º 0400030892 en Almería) ofrece formación privada de pago, no subvencionada, diferenciando claramente sus 5 Certificados Profesionales oficiales de Grado C de sus cursos técnicos privados.'
+            }
+          }
+        ]
+      }
+    ]
+  };
+
+  template = template.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  if (template.includes('name="description"')) {
+    template = template.replace(/<meta name="description" content=".*?"\s*\/?>/i, `<meta name="description" content="${escapeHtml(description)}" />`);
+  } else {
+    template = template.replace('</head>', `  <meta name="description" content="${escapeHtml(description)}" />\n</head>`);
+  }
+
+  const extraMeta = `
+  <link rel="canonical" href="${pageUrl}" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="keywords" content="Formación Profesional Dual en Almería, Certificados profesionales de mecánica, FP Grado C en Almería, Certificados profesionales de automoción, Cursos oficiales de mecánica en Almería, Formación profesional de automoción" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:url" content="${pageUrl}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Academias Péndulo" />
+  <meta property="og:locale" content="es_ES" />
+  <meta property="og:image" content="${ogImage}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(title)}" />
+  <meta name="twitter:description" content="${escapeHtml(description)}" />
+  <meta name="twitter:image" content="${ogImage}" />
+  <script type="application/ld+json">
+${JSON.stringify(schemaGraph, null, 2)}
+  </script>
+`;
+
+  template = template.replace('</head>', `${extraMeta}</head>`);
+
+  const semanticFallback = `
+    <noscript>
+      <main style="max-width: 960px; margin: 2rem auto; padding: 1.5rem; font-family: system-ui, sans-serif;">
+        <h1>Formación Profesional Dual y Certificados Profesionales de Grado C en Automoción en Almería</h1>
+        <p>${escapeHtml(description)}</p>
+        <h2>Certificados Profesionales Oficiales (Grado C) autorizados en Academias Péndulo (Centro N.º 0400030892)</h2>
+        <ul>
+          ${gradoCCourses.map(c => `<li><a href="/cursos/${escapeHtml(c.slug || String(c.codigo || '').toLowerCase())}">${escapeHtml(c.codigo)} — ${escapeHtml(c.nombre)}</a></li>`).join('\n          ')}
+        </ul>
+        <p>Sede en Carrera Doctoral 26, 04005 Almería. Teléfonos: 620 351 622 / 950 253 025.</p>
+      </main>
+    </noscript>
+  `;
+
+  if (template.includes('<div id="root"></div>')) {
+    template = template.replace('<div id="root"></div>', `<div id="root"></div>${semanticFallback}`);
+  }
+
+  return template;
+}
+
+/**
  * Render dynamic sitemap.xml listing all indexable canonical public pages
  */
 export function renderSitemapXml(courses, baseUrl = BASE_URL) {
@@ -551,6 +689,7 @@ export function renderSitemapXml(courses, baseUrl = BASE_URL) {
 
   const staticUrls = [
     { loc: `${baseUrl}/`, changefreq: 'daily', priority: '1.0', lastmod: now },
+    { loc: `${baseUrl}/formacion-profesional-dual`, changefreq: 'weekly', priority: '0.9', lastmod: now },
     { loc: `${baseUrl}/cursos`, changefreq: 'daily', priority: '0.9', lastmod: now },
     { loc: `${baseUrl}/nosotros`, changefreq: 'monthly', priority: '0.7', lastmod: now },
     { loc: `${baseUrl}/contacto`, changefreq: 'monthly', priority: '0.7', lastmod: now }
@@ -605,6 +744,7 @@ export function renderRobotsTxt(baseUrl = BASE_URL) {
 # 1. Reglas generales para todos los rastreadores legítimos
 User-agent: *
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -626,6 +766,7 @@ Disallow: /uploads/justificantes/
 # 2. Rastreador oficial de Google (Googlebot)
 User-agent: Googlebot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -638,6 +779,7 @@ Disallow: /uploads/
 # 3. Rastreador oficial de Microsoft Bing (Bingbot)
 User-agent: Bingbot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
@@ -651,6 +793,7 @@ Disallow: /uploads/
 # Autorizado explícitamente para descubrimiento de contenidos públicos en búsquedas de IA
 User-agent: OAI-SearchBot
 Allow: /
+Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto

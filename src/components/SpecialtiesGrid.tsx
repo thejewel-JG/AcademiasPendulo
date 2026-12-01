@@ -63,8 +63,8 @@ const TECHNICAL_TRACKS: {
   },
   {
     id: 'certificados',
-    title: 'Certificados SEPE',
-    subtitle: 'Títulos Oficiales BOE',
+    title: 'Certificados Grado C',
+    subtitle: '5 Oficiales · FP Dual',
     codes: ['TMVG0109', 'TMVG0209', 'TMVG0309', 'TMVG0409', 'TMVG0110']
   },
   {
@@ -854,43 +854,54 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
           </div>
         )}
 
-        {/* Bottom Banner: Guaranteed Dealership Internships in Almería */}
+        {/* Bottom Banner: FP Dual & Formación en Empresa in Almería */}
         <div className="mt-10 bg-white rounded-3xl p-8 border-2 border-red-100 flex flex-col lg:flex-row items-center justify-between gap-6 shadow-lg">
           <div className="space-y-3 text-center lg:text-left">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-600">
               <ShieldCheck className="w-4 h-4 text-red-600" />
-              Convenios de Colaboración Empresarial e Inserción Laboral
+              Formación Profesional Dual (RD 659/2023) y Convenios con Talleres en Almería
             </span>
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-gray-900 leading-snug">
-              Prácticas Profesionales Garantizadas en los Concesionarios Oficiales de Referencia en Almería
+              Formación en Empresa en Certificados Profesionales de Grado C
             </h3>
             <p className="text-sm text-gray-600 max-w-3xl leading-relaxed">
-              Contamos con acuerdos directos con los principales grupos de concesionarios oficiales, servicios de posventa y complejos electromecánicos de la provincia de Almería, garantizando tu formación práctica en entornos reales de vanguardia y tu incorporación prioritaria a nuestra bolsa activa de empleo.
+              Nuestros 5 Certificados Profesionales oficiales de Grado C (formación privada de pago) combinan entrenamiento en nuestros talleres equipados de Almería con fase de formación en empresas y talleres colaboradores del sector, conforme a las condiciones duales de cada convocatoria.
             </p>
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-gray-800">
                 <Building2 className="w-3.5 h-3.5 text-red-600" />
-                Concesionarios Oficiales en Almería
+                Empresas y Talleres Colaboradores en Almería
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-gray-800">
                 <CheckCircle className="w-3.5 h-3.5 text-red-600" />
-                100% Prácticas Reales Garantizadas
+                Formación Dual Integrada en Grado C
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-gray-800">
                 <Award className="w-3.5 h-3.5 text-red-600" />
-                Acceso Directo a Bolsa de Empleo
+                Orientación y Bolsa de Empleo
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onOpenConsultation}
-            id="btn-asesoramiento-gratuito"
-            className="px-6 py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm shrink-0 btn-hover shadow-md shadow-red-600/20 cursor-pointer flex items-center gap-2"
-          >
-            <span>Consultar Convenios y Plazas</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
+            <a
+              href="/formacion-profesional-dual"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-6 py-3 rounded-xl bg-gray-950 hover:bg-gray-800 text-white font-bold text-xs sm:text-sm text-center transition-colors flex items-center justify-center gap-2"
+            >
+              <span>Guía FP Dual y Grado C</span>
+              <ChevronRight className="w-4 h-4" />
+            </a>
+            <button
+              type="button"
+              onClick={onOpenConsultation}
+              id="btn-asesoramiento-gratuito"
+              className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shrink-0 btn-hover shadow-md shadow-red-600/20 cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>Consultar Convocatorias</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Floating Interactive Comparator Dock */}
