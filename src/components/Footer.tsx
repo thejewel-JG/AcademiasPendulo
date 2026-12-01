@@ -162,10 +162,14 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCampus, onOpenConsultation
                   {CENTER_INFO.address}, {CENTER_INFO.city}
                 </a>
               </p>
-              <p className="flex items-center gap-2 min-h-[36px]">
+              <p className="flex items-center gap-2 min-h-[36px] flex-wrap">
                 <Phone className="w-4 h-4 text-[#FF4D4D] shrink-0" />
                 <a href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`} className="hover:text-white transition-colors py-1">
                   {CENTER_INFO.phone}
+                </a>
+                <span className="text-gray-600">|</span>
+                <a href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`} className="hover:text-white transition-colors py-1">
+                  {CENTER_INFO.phoneAlt}
                 </a>
               </p>
               <p className="flex items-center gap-2 min-h-[36px]">

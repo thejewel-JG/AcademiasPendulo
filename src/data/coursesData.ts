@@ -9,7 +9,7 @@ export const CENTER_INFO: CenterInfo = {
   city: "ALMERÍA",
   province: "ALMERÍA, Andalucía",
   phone: "620 351 622",
-  phoneAlt: "+34 620 35 16 22",
+  phoneAlt: "950 253 025",
   email: "info.academiaspendulo@gmail.com",
   hours: "Lunes a Viernes: 08:30 - 20:30 h (Ininterrumpido)",
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Carrera+Doctoral+26,+04005+Almer%C3%ADa,+Espa%C3%B1a"

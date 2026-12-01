@@ -665,13 +665,22 @@ export const AssistantChatWidget: React.FC<AssistantChatWidgetProps> = ({
             <span className="text-gray-300 flex items-center gap-1">
               📍 Carrera Doctoral 26, Almería
             </span>
-            <a 
-              href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`} 
-              className="text-red-400 font-bold hover:underline flex items-center gap-1"
-            >
-              <PhoneCall className="w-3 h-3" />
-              {CENTER_INFO.phone}
-            </a>
+            <div className="flex items-center gap-2">
+              <a 
+                href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`} 
+                className="text-red-400 font-bold hover:underline flex items-center gap-1"
+              >
+                <PhoneCall className="w-3 h-3" />
+                {CENTER_INFO.phone}
+              </a>
+              <span className="text-gray-600">|</span>
+              <a 
+                href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`} 
+                className="text-red-400 font-bold hover:underline"
+              >
+                {CENTER_INFO.phoneAlt}
+              </a>
+            </div>
           </div>
 
         </div>

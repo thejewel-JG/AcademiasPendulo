@@ -520,12 +520,20 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                 </p>
               </div>
             </div>
-            <a
-              href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
-              className="px-4 py-2 bg-white hover:bg-gray-100 text-gray-900 font-bold rounded-xl border border-gray-300 shrink-0 transition"
-            >
-              Llamar al {CENTER_INFO.phone}
-            </a>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
+                className="px-4 py-2 bg-white hover:bg-gray-100 text-gray-900 font-bold rounded-xl border border-gray-300 shrink-0 transition"
+              >
+                Llamar al {CENTER_INFO.phone}
+              </a>
+              <a
+                href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`}
+                className="px-4 py-2 bg-white hover:bg-gray-100 text-gray-900 font-bold rounded-xl border border-gray-300 shrink-0 transition"
+              >
+                {CENTER_INFO.phoneAlt}
+              </a>
+            </div>
           </div>
 
           {/* PREGUNTAS FRECUENTES DEL CURSO (SEO Y ASISTENCIA IA) */}

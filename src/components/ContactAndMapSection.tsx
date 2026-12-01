@@ -132,11 +132,12 @@ export const ContactAndMapSection: React.FC = () => {
                   <Phone className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                   <div>
                     <strong className="block text-gray-900">Teléfonos de Secretaría:</strong>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <a href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`} className="text-red-600 font-semibold hover:underline">
                         {CENTER_INFO.phone}
                       </a>
-                      <a href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`} className="text-gray-600 hover:underline">
+                      <span className="text-gray-300">|</span>
+                      <a href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`} className="text-red-600 font-semibold hover:underline">
                         {CENTER_INFO.phoneAlt}
                       </a>
                     </div>

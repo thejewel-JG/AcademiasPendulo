@@ -268,7 +268,7 @@ DATOS OFICIALES DE ACADEMIAS PÉNDULO:
 - Código Oficial de Centro Homologado: 0400030892 (Acreditado por la Junta de Andalucía y el SEPE / Ministerio de Trabajo).
 - Web Oficial: https://penduloformacion.com/
 - Dirección Física (Sede Oficial): Carrera Doctoral 26, Código Postal 04005, Almería (Capital).
-- Teléfono Oficial y WhatsApp de Atención al Alumno: 620 351 622 (+34 620 35 16 22)
+- Teléfonos Oficiales de Atención al Alumno: 620 351 622 (Móvil y WhatsApp) y 950 253 025 (Teléfono Fijo Secretaría)
 - Enlace directo de WhatsApp: https://wa.me/34620351622
 - Correo Electrónico Oficial: info.academiaspendulo@gmail.com
 - Horario de Atención: Lunes a Viernes de 08:30 a 20:30 h (Ininterrumpido).
@@ -331,7 +331,7 @@ async function buildLiveGeminiSystemInstruction(clientKnowledge) {
 
     const extraKnowledge = clientKnowledge ? `\n\nDETALLE COMPLETO DE MÓDULOS, REQUISITOS, EQUIPAMIENTO DE TALLER Y SALIDAS LABORALES:\n${clientKnowledge}` : '';
 
-    return `${BASE_GEMINI_SYSTEM_INSTRUCTION}\n\nCATÁLOGO OFICIAL EN TIEMPO REAL (${dbCourses.length} ESPECIALIDADES EN BASE DE DATOS):\n${catalogLines}${extraKnowledge}\n\nPAUTAS DE COMUNICACIÓN:\n- Informa siempre con los datos oficiales exactos del catálogo superior (códigos, módulos, horas, equipamiento, requisitos, precios y estado de matrícula).\n- Habla de manera cercana, clara y profesional, invitando a contactar al 620 351 622 (llamada o WhatsApp), visitar Carrera Doctoral 26 (04005 Almería) o consultar https://penduloformacion.com/.`;
+    return `${BASE_GEMINI_SYSTEM_INSTRUCTION}\n\nCATÁLOGO OFICIAL EN TIEMPO REAL (${dbCourses.length} ESPECIALIDADES EN BASE DE DATOS):\n${catalogLines}${extraKnowledge}\n\nPAUTAS DE COMUNICACIÓN:\n- Informa siempre con los datos oficiales exactos del catálogo superior (códigos, módulos, horas, equipamiento, requisitos, precios y estado de matrícula).\n- Habla de manera cercana, clara y profesional, invitando a contactar al 620 351 622 (llamada o WhatsApp) o al 950 253 025 (fijo de Secretaría), visitar Carrera Doctoral 26 (04005 Almería) o consultar https://penduloformacion.com/.`;
   } catch (err) {
     console.warn('Could not load live DB courses for Gemini prompt, using base instruction:', err.message);
     return clientKnowledge || BASE_GEMINI_SYSTEM_INSTRUCTION;

@@ -72,13 +72,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Mail className="w-3.5 h-3.5 text-red-500" />
               <span className="truncate max-w-[140px] sm:max-w-none font-medium">{CENTER_INFO.email}</span>
             </a>
-            <a 
-              href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
-              className="flex items-center gap-2 hover:text-red-300 transition-colors font-bold min-h-[32px] text-gray-200 hover:scale-105"
-            >
-              <Phone className="w-3.5 h-3.5 text-red-500" />
-              <span>{CENTER_INFO.phone}</span>
-            </a>
+            <div className="flex items-center gap-3 sm:gap-5">
+              <a 
+                href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
+                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[32px] text-gray-200 hover:scale-105"
+              >
+                <Phone className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span className="whitespace-nowrap">{CENTER_INFO.phone}</span>
+              </a>
+              <span className="text-gray-600 hidden xs:inline">|</span>
+              <a 
+                href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`}
+                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[32px] text-gray-200 hover:scale-105"
+              >
+                <Phone className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span className="whitespace-nowrap">{CENTER_INFO.phoneAlt}</span>
+              </a>
+            </div>
           </div>
 
           {/* Social Icons & Official Accreditation Badge */}

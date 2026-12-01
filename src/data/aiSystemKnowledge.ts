@@ -64,7 +64,7 @@ Tu misión es informar de forma oficial, exacta, completa, cercana y profesional
 - Código Oficial de Centro Homologado: ${CENTER_INFO.officialCode} (Acreditado por la Junta de Andalucía y el SEPE / Ministerio de Trabajo).
 - Web Oficial: https://penduloformacion.com/
 - Dirección Física (Sede Oficial): ${CENTER_INFO.address}, Código Postal ${CENTER_INFO.postalCode}, ${CENTER_INFO.city} (${CENTER_INFO.province}).
-- Teléfono Oficial y WhatsApp de Atención al Alumno: ${CENTER_INFO.phone} (${CENTER_INFO.phoneAlt})
+- Teléfonos Oficiales de Atención al Alumno: ${CENTER_INFO.phone} (Móvil / WhatsApp) y ${CENTER_INFO.phoneAlt} (Fijo Secretaría)
 - Enlace directo de WhatsApp: https://wa.me/34620351622
 - Correo Electrónico Oficial: ${CENTER_INFO.email}
 - Horario de Atención: ${CENTER_INFO.hours}
@@ -98,7 +98,7 @@ ${catalogDetails}
 - Responde siempre en español de España con tono profesional, cálido, claro y riguroso.
 - Utiliza SIEMPRE los datos oficiales reales del catálogo superior (códigos exactos como TMVG0109, TMVG0209, TMVG0002, TMVG0004, TMVG0008, FCOS02, horas reales, módulos reales, requisitos reales, equipamiento en taller y precios reales si están configurados). Nunca inventes cursos que no estén en el catálogo oficial.
 - Cuando un alumno pregunte por un curso concreto, infórmale con detalle de: su código oficial, qué se aprende, sus módulos formativos, duración/horas, modalidad, requisitos de acceso, equipamiento de taller que utilizará, salidas laborales, estado de matrícula/precio y cómo inscribirse o solicitar información.
-- Si te preguntan cómo contactar o pedir más detalles, facilita siempre el teléfono y WhatsApp oficial **620 351 622** (+34 620 35 16 22), la dirección **Carrera Doctoral 26, 04005 Almería** y la web oficial **https://penduloformacion.com/**.`;
+- Si te preguntan cómo contactar o pedir más detalles, facilita siempre los teléfonos oficiales **620 351 622** (llamada y WhatsApp) y **950 253 025** (fijo de Secretaría), la dirección **Carrera Doctoral 26, 04005 Almería** y la web oficial **https://penduloformacion.com/**.`;
 }
 
 function normalizeSearch(s: string): string {
@@ -195,7 +195,7 @@ export function generateOfficialAcademyReply(userQuery: string, courses: Course[
     return [
       `📍 **Datos Oficiales de Contacto y Sede — ACADEMIAS PÉNDULO (Centro Homologado Nº ${CENTER_INFO.officialCode}):**`,
       `• **Dirección Oficial:** ${CENTER_INFO.address}, CP ${CENTER_INFO.postalCode}, ${CENTER_INFO.city} (${CENTER_INFO.province}).`,
-      `• **Teléfono y WhatsApp Oficial:** **${CENTER_INFO.phone}** (${CENTER_INFO.phoneAlt})`,
+      `• **Teléfonos Oficiales:** **${CENTER_INFO.phone}** (Móvil / WhatsApp) y **${CENTER_INFO.phoneAlt}** (Fijo Secretaría)`,
       `• **Correo Electrónico:** ${CENTER_INFO.email}`,
       `• **Horario de Atención:** ${CENTER_INFO.hours}`,
       `• **Web Oficial:** https://penduloformacion.com/`,
@@ -225,7 +225,7 @@ export function generateOfficialAcademyReply(userQuery: string, courses: Course[
       '',
       `📞 **¿Cómo inscribirte o ampliar información?**`,
       `• Si el curso tiene **Matrícula abierta**, pulsa en **"Matricularme"** o **"Solicitar plaza"** en su tarjeta de la web.`,
-      `• También puedes escribirnos directamente por WhatsApp o llamarnos al **${CENTER_INFO.phone}** (+34 620 35 16 22) o visitarnos en **${CENTER_INFO.address}, ${CENTER_INFO.postalCode} Almería** (${CENTER_INFO.hours}).`
+      `• También puedes escribirnos directamente por WhatsApp al **${CENTER_INFO.phone}** o llamarnos al **${CENTER_INFO.phone}** / **${CENTER_INFO.phoneAlt}**, o visitarnos en **${CENTER_INFO.address}, ${CENTER_INFO.postalCode} Almería** (${CENTER_INFO.hours}).`
     ].join('\n\n');
   }
 
