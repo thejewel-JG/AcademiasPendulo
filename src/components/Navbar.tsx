@@ -59,31 +59,32 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [mobileMenuOpen]);
 
   return (
+    <>
     <header className="fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300">
       {/* Top Bar - Sleek Dark Black/Zinc with Subtle Red Accent Accent Line */}
-      <div className="bg-gray-950 text-white text-xs py-2 px-4 sm:px-8 border-b border-gray-800/80 shadow-xs">
-        <div className="max-w-[1440px] mx-auto flex justify-between items-center">
+      <div className="bg-gray-950 text-white text-xs py-1.5 sm:py-2 px-3 sm:px-8 border-b border-gray-800/80 shadow-xs">
+        <div className="max-w-[1440px] mx-auto flex justify-between items-center gap-2">
           {/* Contact Information */}
-          <div className="flex items-center gap-4 sm:gap-8">
+          <div className="flex items-center justify-between sm:justify-start w-full md:w-auto gap-3 sm:gap-8">
             <a 
               href={`mailto:${CENTER_INFO.email}`}
-              className="flex items-center gap-2 hover:text-red-300 transition-colors min-h-[32px] text-gray-300 hover:scale-105"
+              className="hidden sm:flex items-center gap-2 hover:text-red-300 transition-colors min-h-[32px] text-gray-300 hover:scale-105"
             >
               <Mail className="w-3.5 h-3.5 text-red-500" />
-              <span className="truncate max-w-[140px] sm:max-w-none font-medium">{CENTER_INFO.email}</span>
+              <span className="truncate max-w-[160px] sm:max-w-none font-medium">{CENTER_INFO.email}</span>
             </a>
-            <div className="flex items-center gap-3 sm:gap-5">
+            <div className="flex items-center justify-center sm:justify-start w-full sm:w-auto gap-3 sm:gap-5">
               <a 
                 href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
-                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[32px] text-gray-200 hover:scale-105"
+                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[28px] sm:min-h-[32px] text-gray-200 hover:scale-105"
               >
                 <Phone className="w-3.5 h-3.5 text-red-500 shrink-0" />
                 <span className="whitespace-nowrap">{CENTER_INFO.phone}</span>
               </a>
-              <span className="text-gray-600 hidden xs:inline">|</span>
+              <span className="text-gray-600">|</span>
               <a 
                 href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`}
-                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[32px] text-gray-200 hover:scale-105"
+                className="flex items-center gap-1.5 hover:text-red-300 transition-colors font-bold min-h-[28px] sm:min-h-[32px] text-gray-200 hover:scale-105"
               >
                 <Phone className="w-3.5 h-3.5 text-red-500 shrink-0" />
                 <span className="whitespace-nowrap">{CENTER_INFO.phoneAlt}</span>
@@ -299,98 +300,168 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
         </div>
-
-        {/* Mobile Navigation Drawer Fullscreen Overlay */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden fixed inset-x-0 top-[102px] bottom-0 bg-white z-50 flex flex-col justify-between overflow-y-auto animate-fadeIn border-t border-gray-200 px-6 py-6 space-y-4">
-            <div className="space-y-1 divide-y divide-gray-100">
-              <a 
-                href="#" 
-                onClick={() => setMobileMenuOpen(false)} 
-                className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 min-h-[52px]"
-              >
-                <span>Inicio</span>
-              </a>
-              <a 
-                href="#especialidades" 
-                onClick={() => setMobileMenuOpen(false)} 
-                className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 min-h-[52px]"
-              >
-                <span>33 Especialidades Oficiales</span>
-              </a>
-              <a 
-                href="#certificados" 
-                onClick={() => setMobileMenuOpen(false)} 
-                className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 min-h-[52px]"
-              >
-                <span>Certificados de Profesionalidad</span>
-              </a>
-              <a 
-                href="#talleres" 
-                onClick={() => setMobileMenuOpen(false)} 
-                className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 min-h-[52px]"
-              >
-                <span>Nuestros Talleres e Instalaciones</span>
-              </a>
-              {onOpenWorkWithUs && (
-                <button 
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenWorkWithUs();
-                  }} 
-                  className="w-full text-left flex items-center justify-between py-3.5 text-base font-bold text-red-600 min-h-[52px]"
-                >
-                  <span>Trabaja con Nosotros</span>
-                </button>
-              )}
-              {onOpenEmploymentPool && (
-                <button 
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenEmploymentPool();
-                  }} 
-                  className="w-full text-left flex items-center justify-between py-3.5 text-base font-bold text-red-600 min-h-[52px]"
-                >
-                  <span className="flex items-center gap-2">
-                    <Briefcase className="w-5 h-5 text-red-600 shrink-0" />
-                    Bolsa de Empleo Automoción
-                  </span>
-                </button>
-              )}
-              <a 
-                href="#contacto" 
-                onClick={() => setMobileMenuOpen(false)} 
-                className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 min-h-[52px]"
-              >
-                <span>Contacto y Ubicación</span>
-              </a>
-            </div>
-
-            <div className="pt-6 border-t border-gray-200 space-y-3">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenCampus();
-                }}
-                className="w-full py-3.5 bg-gray-900 hover:bg-black text-white font-extrabold text-sm uppercase tracking-wider rounded-xl shadow-md min-h-[52px] flex items-center justify-center gap-2 border border-gray-800"
-              >
-                <GraduationCap className="w-5 h-5 text-red-500" />
-                <span>Acceder al Campus Virtual</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenConsultation();
-                }}
-                className="w-full py-3.5 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-extrabold text-sm uppercase tracking-wider rounded-xl shadow-md min-h-[52px] flex items-center justify-center gap-2"
-              >
-                <span>Solicitar Información Gratis</span>
-              </button>
-            </div>
-          </div>
-        )}
       </nav>
     </header>
+
+    {/* Mobile Navigation Drawer Fullscreen Overlay (Rendered outside <nav> to avoid backdrop-blur containing-block clipping) */}
+    {mobileMenuOpen && (
+      <div
+        className="lg:hidden fixed inset-0 z-[100] bg-white flex flex-col h-[100dvh] w-full overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menú de navegación móvil"
+      >
+        {/* Drawer Header */}
+        <div className="flex items-center justify-between px-4 py-3.5 border-b border-gray-200 bg-white shrink-0">
+          <a
+            href="#"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2.5"
+          >
+            {CENTER_INFO.logoUrl ? (
+              <img
+                src={CENTER_INFO.logoUrl}
+                alt="Academias Péndulo Logo"
+                className="w-9 h-9 rounded-xl object-contain bg-white border border-gray-200 p-0.5"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center text-red-600">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+            )}
+            <div className="flex flex-col">
+              <span className="font-display font-black text-base tracking-tight text-gray-900 leading-none">
+                ACADEMIAS <span className="text-[#DC2626]">PÉNDULO</span>
+              </span>
+              <span className="text-[10px] text-gray-500 font-bold uppercase mt-0.5">
+                Centro N.º {CENTER_INFO.officialCode}
+              </span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
+            aria-label="Cerrar menú"
+          >
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+
+        {/* Drawer Scrollable Links */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 flex flex-col justify-between gap-6">
+          <div className="space-y-1 divide-y divide-gray-100">
+            <a 
+              href="#" 
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
+            >
+              <span>Inicio</span>
+            </a>
+            <a 
+              href="#especialidades" 
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
+            >
+              <span>33 Especialidades Oficiales</span>
+            </a>
+            <a 
+              href="#certificados" 
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
+            >
+              <span>Certificados de Profesionalidad</span>
+            </a>
+            <a 
+              href="#talleres" 
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
+            >
+              <span>Nuestros Talleres e Instalaciones</span>
+            </a>
+            {onOpenWorkWithUs && (
+              <button 
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenWorkWithUs();
+                }} 
+                className="w-full text-left flex items-center justify-between py-3.5 text-base font-bold text-red-600 min-h-[50px] cursor-pointer"
+              >
+                <span>Trabaja con Nosotros</span>
+              </button>
+            )}
+            {onOpenEmploymentPool && (
+              <button 
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenEmploymentPool();
+                }} 
+                className="w-full text-left flex items-center justify-between py-3.5 text-base font-bold text-red-600 min-h-[50px] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Briefcase className="w-5 h-5 text-red-600 shrink-0" />
+                  Bolsa de Empleo Automoción
+                </span>
+              </button>
+            )}
+            <a 
+              href="#contacto" 
+              onClick={() => setMobileMenuOpen(false)} 
+              className="flex items-center justify-between py-3.5 text-base font-bold text-gray-900 active:text-red-600 min-h-[50px]"
+            >
+              <span>Contacto y Ubicación</span>
+            </a>
+          </div>
+
+          <div className="pt-4 border-t border-gray-200 space-y-3 pb-4">
+            {/* Direct Phone Links */}
+            <div className="flex items-center justify-center gap-4 text-xs font-bold text-gray-800 pb-1">
+              <a
+                href={`tel:${CENTER_INFO.phone.replace(/\s+/g, '')}`}
+                className="flex items-center gap-1.5 text-red-600 hover:underline"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{CENTER_INFO.phone}</span>
+              </a>
+              <span className="text-gray-300">|</span>
+              <a
+                href={`tel:${CENTER_INFO.phoneAlt.replace(/\s+/g, '')}`}
+                className="flex items-center gap-1.5 text-red-600 hover:underline"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{CENTER_INFO.phoneAlt}</span>
+              </a>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenCampus();
+              }}
+              className="w-full py-3.5 bg-gray-900 hover:bg-black text-white font-extrabold text-sm uppercase tracking-wider rounded-xl shadow-md min-h-[50px] flex items-center justify-center gap-2 border border-gray-800 cursor-pointer"
+            >
+              <GraduationCap className="w-5 h-5 text-red-500" />
+              <span>Acceder al Campus Virtual</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenConsultation();
+              }}
+              className="w-full py-3.5 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-extrabold text-sm uppercase tracking-wider rounded-xl shadow-md min-h-[50px] flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Solicitar Información Gratis</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
