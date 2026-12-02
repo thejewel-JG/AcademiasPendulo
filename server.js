@@ -26,7 +26,30 @@ import {
 } from './progressEngine.js';
 import { generateInscriptionPDF } from './pdfInscriptionGenerator.js';
 import PDFDocument from 'pdfkit';
-import { renderCoursePage, renderCatalogPage, renderFpDualPage, renderSitemapXml, renderRobotsTxt, CENTER_INFO } from './seoRenderer.js';
+import {
+  renderHomePage,
+  renderCoursePage,
+  renderCatalogPage,
+  renderFpDualPage,
+  renderInfoSubpage,
+  renderNotFoundPage,
+  renderSitemapXml,
+  renderRobotsTxt,
+  CENTER_INFO
+} from './seoRenderer.js';
+import {
+  wantsMarkdown,
+  setDiscoveryLinkHeaders,
+  renderLlmsTxt,
+  renderLlmsFullTxt,
+  renderHomeMarkdown,
+  renderCatalogMarkdown,
+  renderCourseMarkdown,
+  renderFpDualMarkdown,
+  renderInfoPageMarkdown,
+  getMcpServerCard,
+  handleMcpJsonRpc
+} from './aiAgentReadiness.js';
 import {
   DEFAULT_AUTOREPLY_TEMPLATE,
   startWhatsappBot,
@@ -124,7 +147,7 @@ async function logSecurityEvent({ event, userId = null, email = null, ip = null,
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
-app.use(express.static(path.join(__dirname, 'dist')));
+app.use(express.static(path.join(__dirname, 'dist'), { index: false }));
 
 // Helper to parse cookies from header
 function parseCookies(req) {
@@ -7347,7 +7370,7 @@ app.post('/api/auth/activate-account', async (req, res) => {
 });
 
 // Serve static files from the dist directory
-app.use(express.static(path.join(__dirname, 'dist')));
+app.use(express.static(path.join(__dirname, 'dist'), { index: false }));
 
 // ============================================================
 // MÓDULO 010: ASISTENCIA
@@ -8855,6 +8878,148 @@ function getPublicBaseUrl(req) {
   return `${protocol}://${host}`;
 }
 
+// 0. Helper to load public courses & campaign config for SSR, llms.txt, Markdown & MCP
+async function loadPublicCatalogForAi() {
+  const [courses, campaignConfig] = await Promise.all([
+    query(`
+      SELECT
+        id, codigo, nombre, categoria_id, descripcion, nivel, horas_totales, horas_practicas, modalidad,
+        precio_final, estado_precio, estado_disponibilidad, estado_publicacion,
+        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable,
+        precio_matricula_habitual, precio_matricula_promocional, promocion_activa, promocion_nombre,
+        plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+        aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa, promocion_fecha_inicio, promocion_fecha_fin
+      FROM especialidades
+      WHERE estado_publicacion IN ('PUBLICADO', 'NO_DISPONIBLE')
+      ORDER BY
+        (CASE WHEN estado_disponibilidad = 'ABIERTA' THEN 0 ELSE 1 END) ASC,
+        orden_visualizacion ASC,
+        codigo ASC
+    `),
+    getGlobalCampaignConfig().catch(() => null)
+  ]);
+  return { courses: courses || [], campaignConfig };
+}
+
+// 0.1 SSR Homepage (/) with Link headers, Markdown content negotiation, JSON-LD & no-JS readability
+app.get('/', async (req, res, next) => {
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const { courses, campaignConfig } = await loadPublicCatalogForAi();
+    setDiscoveryLinkHeaders(res, baseUrl);
+
+    if (wantsMarkdown(req)) {
+      const md = renderHomeMarkdown(courses, campaignConfig, baseUrl);
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.send(md);
+    }
+
+    const html = renderHomePage(courses, campaignConfig, baseUrl);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (error) {
+    console.error('Error rendering SSR homepage:', error);
+    return res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+  }
+});
+
+// 0.2 Agent-Native llms.txt & llms-full.txt (llmstxt.org specification)
+app.get('/llms.txt', async (req, res) => {
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const { courses, campaignConfig } = await loadPublicCatalogForAi();
+    const content = renderLlmsTxt(courses, campaignConfig, baseUrl);
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.send(content);
+  } catch (error) {
+    console.error('Error generating /llms.txt:', error);
+    res.status(500).type('text/plain').send('# Academias Péndulo\nError temporal al generar llms.txt.');
+  }
+});
+
+app.get('/llms-full.txt', async (req, res) => {
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const { courses, campaignConfig } = await loadPublicCatalogForAi();
+    const content = renderLlmsFullTxt(courses, campaignConfig, baseUrl);
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.send(content);
+  } catch (error) {
+    console.error('Error generating /llms-full.txt:', error);
+    res.status(500).type('text/plain').send('# Academias Péndulo\nError temporal al generar llms-full.txt.');
+  }
+});
+
+// 0.3 MCP Server Card discovery (/.well-known/mcp/server-card.json & /.well-known/mcp.json)
+app.get(['/.well-known/mcp/server-card.json', '/.well-known/mcp.json'], (req, res) => {
+  const baseUrl = getPublicBaseUrl(req);
+  const card = getMcpServerCard(baseUrl);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.json(card);
+});
+
+// 0.4 Public Read-Only MCP JSON-RPC 2.0 Endpoint (/api/mcp)
+app.options('/api/mcp', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.status(204).end();
+});
+
+app.get('/api/mcp', (req, res) => {
+  const baseUrl = getPublicBaseUrl(req);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json(getMcpServerCard(baseUrl));
+});
+
+app.post('/api/mcp', async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const rpcResponse = await handleMcpJsonRpc(req.body, {
+      baseUrl,
+      fetchCourses: async () => (await loadPublicCatalogForAi()).courses,
+      fetchCampaignConfig: async () => (await loadPublicCatalogForAi()).campaignConfig
+    });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.json(rpcResponse);
+  } catch (error) {
+    console.error('Public MCP endpoint error:', error);
+    res.status(500).json({
+      jsonrpc: '2.0',
+      id: req.body?.id ?? null,
+      error: { code: -32603, message: 'Internal server error' }
+    });
+  }
+});
+
+// 0.5 SSR Commercial & Legal Pages (/nosotros, /contacto, /aviso-legal, /privacidad, /cookies)
+const INFO_SUBPAGE_ROUTES = [
+  { paths: ['/nosotros'], key: 'nosotros' },
+  { paths: ['/contacto'], key: 'contacto' },
+  { paths: ['/aviso-legal'], key: 'aviso-legal' },
+  { paths: ['/privacidad', '/politica-de-privacidad'], key: 'privacidad' },
+  { paths: ['/cookies', '/politica-de-cookies'], key: 'cookies' }
+];
+
+for (const routeDef of INFO_SUBPAGE_ROUTES) {
+  app.get(routeDef.paths, (req, res) => {
+    const baseUrl = getPublicBaseUrl(req);
+    setDiscoveryLinkHeaders(res, baseUrl);
+    if (wantsMarkdown(req)) {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      return res.send(renderInfoPageMarkdown(routeDef.key, baseUrl));
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(renderInfoSubpage(routeDef.key, baseUrl));
+  });
+}
+
 // 1. Dynamic XML Sitemap (/sitemap.xml)
 app.get('/sitemap.xml', async (req, res) => {
   try {
@@ -8889,12 +9054,12 @@ app.get('/robots.txt', (req, res) => {
 app.get('/formacion-profesional-dual', async (req, res, next) => {
   try {
     const baseUrl = getPublicBaseUrl(req);
-    const courses = await query(`
-      SELECT id, codigo, nombre, slug, nivel, estado_disponibilidad, estado_publicacion
-      FROM especialidades
-      WHERE estado_publicacion IN ('PUBLICADO', 'NO_DISPONIBLE')
-      ORDER BY orden_visualizacion ASC, codigo ASC
-    `);
+    const { courses } = await loadPublicCatalogForAi();
+    setDiscoveryLinkHeaders(res, baseUrl);
+    if (wantsMarkdown(req)) {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      return res.send(renderFpDualMarkdown(courses, baseUrl));
+    }
     const html = renderFpDualPage(courses || [], baseUrl);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
@@ -8920,18 +9085,13 @@ app.get('/cursos', async (req, res, next) => {
     }
 
     const baseUrl = getPublicBaseUrl(req);
-    const courses = await query(`
-      SELECT 
-        id, codigo, nombre, categoria_id, descripcion, nivel, horas_totales, horas_practicas, modalidad,
-        precio_final, estado_precio, estado_disponibilidad, estado_publicacion,
-        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable
-      FROM especialidades
-      WHERE estado_publicacion IN ('PUBLICADO', 'NO_DISPONIBLE')
-      ORDER BY 
-        (CASE WHEN estado_disponibilidad = 'ABIERTA' THEN 0 ELSE 1 END) ASC,
-        orden_visualizacion ASC,
-        codigo ASC
-    `);
+    const { courses, campaignConfig } = await loadPublicCatalogForAi();
+    setDiscoveryLinkHeaders(res, baseUrl);
+
+    if (wantsMarkdown(req)) {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      return res.send(renderCatalogMarkdown(courses, campaignConfig, baseUrl));
+    }
 
     const html = renderCatalogPage(courses || [], baseUrl);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -8997,6 +9157,12 @@ app.get('/cursos/:slug', async (req, res, next) => {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
 
+    setDiscoveryLinkHeaders(res, baseUrl);
+    if (wantsMarkdown(req)) {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      return res.send(renderCourseMarkdown(course, baseUrl));
+    }
+
     const html = renderCoursePage(course, baseUrl);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
@@ -9006,9 +9172,25 @@ app.get('/cursos/:slug', async (req, res, next) => {
   }
 });
 
-// SPA fallback: send index.html for any unknown route
-app.get('*', (req, res) => {
+// Known client-side SPA routes that return 200 OK with index.html
+app.get(/^\/(activar-cuenta|reset-password|campus|admin|solicitud-inscripcion)(\/.*)?$/i, (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+});
+
+// Real HTTP 404 Not Found for any unknown route (prevents soft-404s for search engines and AI agents)
+app.use((req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'Endpoint no encontrado', path: req.path });
+  }
+  const baseUrl = getPublicBaseUrl(req);
+  res.status(404);
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  if (wantsMarkdown(req)) {
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    return res.send(`# 404 — Página no encontrada\n\nLa ruta \`${req.path}\` no existe en Academias Péndulo.\n\n- [Inicio](${baseUrl}/)\n- [Catálogo de Cursos](${baseUrl}/cursos)\n- [llms.txt](${baseUrl}/llms.txt)\n`);
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(renderNotFoundPage(req.path, baseUrl));
 });
 
 app.listen(PORT, () => {

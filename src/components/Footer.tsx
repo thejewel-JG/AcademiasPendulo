@@ -108,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCampus, onOpenConsultation
 
             {/* Instagram */}
             <a
-              href="https://instagram.com"
+              href="https://www.instagram.com/academias.pendulo/"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram Academias Péndulo"

@@ -1,70 +1,94 @@
 # ==============================================================================
 # ROBOTS.TXT — ACADEMIAS PÉNDULO (https://penduloformacion.com)
-# Configuración técnica de rastreo e indexación para buscadores y motores de IA
+# Configuración técnica de rastreo, Content Signals e indexación para buscadores y motores de IA
 # ==============================================================================
 
-# 1. Reglas generales para todos los rastreadores legítimos
+# 1. Reglas generales y Content Signals para buscadores y agentes de IA
 User-agent: *
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 Allow: /formacion-profesional-dual
 Allow: /cursos
 Allow: /cursos/*
 Allow: /contacto
 Allow: /nosotros
+Allow: /aviso-legal
+Allow: /privacidad
+Allow: /cookies
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/mcp/server-card.json
+Allow: /.well-known/mcp.json
+Allow: /api/mcp
+Allow: /api/public/
 Allow: /solicitud-inscripcion
 
 # Rutas privadas, administrativas y operativas excluidas de la indexación pública
-Disallow: /api/
+Disallow: /api/admin/
+Disallow: /api/campus/
+Disallow: /api/auth/
 Disallow: /admin
-Disallow: /#admin
 Disallow: /campus
-Disallow: /#campus
-Disallow: /#reset-password
-Disallow: /#activar-cuenta
 Disallow: /activar-cuenta
-Disallow: /uploads/
 Disallow: /uploads/private/
 Disallow: /uploads/justificantes/
 
-# 2. Rastreador oficial de Google (Googlebot)
+# 2. Rastreadores oficiales de buscadores y asistentes de IA (explícitamente autorizados)
 User-agent: Googlebot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
-Allow: /formacion-profesional-dual
-Allow: /cursos
-Allow: /cursos/*
-Allow: /contacto
-Allow: /nosotros
-Disallow: /api/
 Disallow: /admin
 Disallow: /campus
-Disallow: /uploads/
+Disallow: /uploads/private/
 
-# 3. Rastreador oficial de Microsoft Bing (Bingbot)
 User-agent: Bingbot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
-Allow: /formacion-profesional-dual
-Allow: /cursos
-Allow: /cursos/*
-Allow: /contacto
-Allow: /nosotros
-Disallow: /api/
 Disallow: /admin
 Disallow: /campus
-Disallow: /uploads/
+Disallow: /uploads/private/
 
-# 4. Rastreador oficial de ChatGPT Search (OAI-SearchBot)
-# Autorizado explícitamente para descubrimiento de contenidos públicos en búsquedas de IA
 User-agent: OAI-SearchBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
-Allow: /formacion-profesional-dual
-Allow: /cursos
-Allow: /cursos/*
-Allow: /contacto
-Allow: /nosotros
-Disallow: /api/
 Disallow: /admin
 Disallow: /campus
-Disallow: /uploads/
+Disallow: /uploads/private/
 
-# 5. Localización oficial del mapa del sitio XML
+User-agent: GPTBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+Disallow: /admin
+Disallow: /campus
+Disallow: /uploads/private/
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+Disallow: /admin
+Disallow: /campus
+Disallow: /uploads/private/
+
+User-agent: Claude-SearchBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+Disallow: /admin
+Disallow: /campus
+Disallow: /uploads/private/
+
+User-agent: PerplexityBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+Disallow: /admin
+Disallow: /campus
+Disallow: /uploads/private/
+
+User-agent: Google-Extended
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+Disallow: /admin
+Disallow: /campus
+Disallow: /uploads/private/
+
+# 3. Mapa del sitio XML y recursos para agentes
 Sitemap: https://penduloformacion.com/sitemap.xml
