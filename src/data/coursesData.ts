@@ -834,7 +834,21 @@ export const WORKSHOPS = [
     category: "Transporte y Mantenimiento de Vehículos",
     description: "Instalación oficial autorizada en Carrera Doctoral 26 (Almería). Equipada para impartir las 32 especialidades inscritas de la familia TMV con elevadores hidráulicos, osciloscopios automotrices y maquetas de vehículos eléctricos e híbridos.",
     equipment: ["Elevadores hidráulicos homologados", "Equipos de diagnosis Bosch KTS", "Osciloscopios 4 canales PicoScope", "Paneles de calibración de ADAS multimarca"],
-    image: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989688/Technician_diagnosing_engine_on___202609092333_wxol31.jpg"
+    image: "/images/talleres/taller-pendulo-01.jpg",
+    gallery: [
+      { src: "/images/talleres/taller-pendulo-01.jpg", alt: "Fachada exterior de Academias Péndulo en Carrera Doctoral 26, Almería", caption: "Fachada principal · Carrera Doctoral 26, Almería" },
+      { src: "/images/talleres/taller-pendulo-02.jpg", alt: "Entrada principal de Academias Péndulo Formación en Automoción", caption: "Acceso principal · Academias Péndulo" },
+      { src: "/images/talleres/taller-pendulo-03.jpg", alt: "Despacho de Atención al Alumnado en Academias Péndulo", caption: "Atención al Alumnado y Secretaría" },
+      { src: "/images/talleres/taller-pendulo-04.jpg", alt: "Aula teórica equipada con proyector y portátiles individuales", caption: "Aula de formación teórica y audiovisual" },
+      { src: "/images/talleres/taller-pendulo-05.jpg", alt: "Puestos individuales equipados con ordenadores portátiles y pizarra", caption: "Puestos individuales equipados" },
+      { src: "/images/talleres/taller-pendulo-06.jpg", alt: "Vista general del aula de informática y formación técnica", caption: "Aula completa climatizada" },
+      { src: "/images/talleres/taller-pendulo-07.jpg", alt: "Zona de taller con dos elevadores hidráulicos y vehículos reales", caption: "Elevadores hidráulicos y vehículos reales" },
+      { src: "/images/talleres/taller-pendulo-08.jpg", alt: "Vista general de la nave-taller homologada de Academias Péndulo", caption: "Nave-taller homologada en Almería" },
+      { src: "/images/talleres/taller-pendulo-09.jpg", alt: "Área de diagnosis electrónica y vehículos de última generación", caption: "Área de diagnosis y electromecánica" },
+      { src: "/images/talleres/taller-pendulo-10.jpg", alt: "Prensa hidráulica, zona de baterías y banco de herramientas", caption: "Prensa hidráulica y banco de trabajo" },
+      { src: "/images/talleres/taller-pendulo-11.jpg", alt: "Motor real sobre mesa elevadora hidráulica para prácticas de mecánica", caption: "Motor y mecánica práctica real" },
+      { src: "/images/talleres/taller-pendulo-12.jpg", alt: "Puerta de acceso al Aula de Prácticas de Academias Péndulo", caption: "Acceso al Aula de Prácticas" }
+    ]
   },
   {
     id: "taller-motos-vmp",
@@ -842,7 +856,10 @@ export const WORKSHOPS = [
     category: "Movilidad Urbana",
     description: "Nave acondicionada para las especialidades autorizadas de mecánica de motocicletas (TMVG0064, TMVG0067) y bicicletas/patinetes eléctricos (TMVG12, TMVG14).",
     equipment: ["Bancos elevadores de motocicletas", "Comprobadores de baterías de litio y controladoras 36V/48V", "Desmontadoras de ruedas de scooter"],
-    image: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg"
+    image: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg",
+    gallery: [
+      { src: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg", alt: "Taller de Motocicletas y Vehículos de Movilidad Personal (VMP)", caption: "Taller de Motocicletas y VMP" }
+    ]
   }
 ];
 

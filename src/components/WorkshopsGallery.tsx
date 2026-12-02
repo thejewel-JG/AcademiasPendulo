@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Wrench, 
   MapPin, 
   ShieldCheck, 
   CheckCircle2, 
-  Maximize2, 
+  ChevronLeft,
   ChevronRight,
   Sparkles
 } from 'lucide-react';
@@ -12,6 +12,58 @@ import { WORKSHOPS, CENTER_INFO } from '../data/coursesData';
 
 export const WorkshopsGallery: React.FC = () => {
   const [selectedWorkshop, setSelectedWorkshop] = useState(WORKSHOPS[0]);
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const slides =
+    selectedWorkshop.gallery && selectedWorkshop.gallery.length > 0
+      ? selectedWorkshop.gallery
+      : [{ src: selectedWorkshop.image, alt: selectedWorkshop.title, caption: selectedWorkshop.title }];
+
+  const totalSlides = slides.length;
+  const hasMultipleSlides = totalSlides > 1;
+  const activeSlide = slides[currentSlide % totalSlides] || slides[0];
+
+  const handleSelectWorkshop = (workshop: typeof WORKSHOPS[number]) => {
+    setSelectedWorkshop(workshop);
+    setCurrentSlide(0);
+  };
+
+  const goNext = useCallback(() => {
+    setCurrentSlide((prev) => (prev + 1) % totalSlides);
+  }, [totalSlides]);
+
+  const goPrev = useCallback(() => {
+    setCurrentSlide((prev) => (prev - 1 + totalSlides) % totalSlides);
+  }, [totalSlides]);
+
+  useEffect(() => {
+    if (!hasMultipleSlides || isPaused) return;
+    const timer = window.setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % totalSlides);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [hasMultipleSlides, isPaused, totalSlides, selectedWorkshop.id]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+    setIsPaused(true);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const startX = touchStartXRef.current;
+    const endX = e.changedTouches[0]?.clientX ?? null;
+    if (startX !== null && endX !== null && hasMultipleSlides) {
+      const diff = startX - endX;
+      if (Math.abs(diff) > 40) {
+        if (diff > 0) goNext();
+        else goPrev();
+      }
+    }
+    touchStartXRef.current = null;
+    setIsPaused(false);
+  };
 
   return (
     <section className="py-20 bg-gray-50 border-b border-gray-200" id="talleres">
@@ -45,7 +97,7 @@ export const WorkshopsGallery: React.FC = () => {
                 <button
                   key={workshop.id}
                   id={`btn-workshop-${workshop.id}`}
-                  onClick={() => setSelectedWorkshop(workshop)}
+                  onClick={() => handleSelectWorkshop(workshop)}
                   className={`w-full text-left p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
                     isSelected
                       ? 'bg-white border-red-500 text-gray-900 shadow-lg shadow-red-500/10'
@@ -78,28 +130,102 @@ export const WorkshopsGallery: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Selected Workshop Detail & Gallery Display */}
+          {/* Right Column: Selected Workshop Detail & Auto/Manual Photo Carousel */}
           <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-lg relative overflow-hidden">
             
-            {/* Visual Photo Card */}
-            <div className="relative h-64 sm:h-80 rounded-2xl overflow-hidden mb-6 group">
+            {/* Visual Photo Carousel Card */}
+            <div
+              className="relative h-80 sm:h-[430px] rounded-2xl overflow-hidden mb-4 bg-gray-950 select-none group"
+              onMouseEnter={() => setIsPaused(true)}
+              onMouseLeave={() => setIsPaused(false)}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            >
+              {/* Ambient blurred backdrop so vertical photos fill the frame cleanly without harsh cropping */}
               <img
-                src={selectedWorkshop.image}
-                alt={selectedWorkshop.title}
+                src={activeSlide.src}
+                alt=""
+                aria-hidden="true"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover img-zoom"
+                className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 transition-opacity duration-500 pointer-events-none"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-gray-950/80 via-transparent to-transparent" />
-              
-              <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-xs">
-                <span className="px-3 py-1 rounded-full bg-white/90 backdrop-blur-md text-red-600 font-bold border border-gray-200">
-                  {selectedWorkshop.category}
+
+              {/* Main crisp photo */}
+              <img
+                key={activeSlide.src}
+                src={activeSlide.src}
+                alt={activeSlide.alt}
+                loading={currentSlide === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className={`relative z-10 w-full h-full transition-opacity duration-500 ${
+                  hasMultipleSlides ? 'object-contain' : 'object-cover img-zoom'
+                }`}
+              />
+
+              {/* Subtle bottom gradient for badge legibility */}
+              <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-gray-950/85 via-gray-950/35 to-transparent z-20 pointer-events-none" />
+
+              {/* Top-right slide counter badge */}
+              {hasMultipleSlides && (
+                <div className="absolute top-3.5 right-3.5 z-30 px-3 py-1 rounded-full bg-gray-950/75 backdrop-blur-md text-white text-xs font-bold border border-white/15">
+                  {currentSlide + 1} / {totalSlides}
+                </div>
+              )}
+
+              {/* Manual Previous / Next Arrows */}
+              {hasMultipleSlides && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Foto anterior"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-950/65 hover:bg-red-600 text-white border border-white/20 backdrop-blur-md flex items-center justify-center shadow-lg transition-all cursor-pointer active:scale-95"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Foto siguiente"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gray-950/65 hover:bg-red-600 text-white border border-white/20 backdrop-blur-md flex items-center justify-center shadow-lg transition-all cursor-pointer active:scale-95"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+
+              {/* Bottom Badges + Caption */}
+              <div className="absolute bottom-3.5 left-4 right-4 z-30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-red-600 font-bold border border-gray-200 shadow-xs">
+                  {activeSlide.caption || selectedWorkshop.category}
                 </span>
-                <span className="flex items-center gap-1 text-white bg-gray-900/80 backdrop-blur-md px-2.5 py-1 rounded-full border border-gray-700">
+                <span className="flex items-center gap-1 text-white bg-gray-900/85 backdrop-blur-md px-2.5 py-1 rounded-full border border-gray-700">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Acreditado Junta Andalucía
                 </span>
               </div>
             </div>
+
+            {/* Dot indicators for manual jump */}
+            {hasMultipleSlides && (
+              <div className="flex items-center justify-center gap-1.5 mb-5" role="tablist" aria-label="Selector de fotos de instalaciones">
+                {slides.map((slide, idx) => (
+                  <button
+                    key={slide.src}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === currentSlide}
+                    aria-label={`Ver foto ${idx + 1}: ${slide.caption || slide.alt}`}
+                    onClick={() => setCurrentSlide(idx)}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      idx === currentSlide
+                        ? 'w-6 bg-red-600'
+                        : 'w-2 bg-gray-300 hover:bg-gray-400'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Detailed Description */}
             <h3 className="font-display text-xl sm:text-2xl font-bold text-gray-900 mb-2">
