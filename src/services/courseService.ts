@@ -1,4 +1,4 @@
-import { Course } from '../types';
+import { Course, CampaignGlobalConfig } from '../types';
 import { COURSES } from '../data/coursesData';
 
 /**
@@ -76,7 +76,43 @@ export function mergeCourseWithCommercialData(staticCourse: Course, dbData?: any
     alt_text: dbData.alt_text || `Taller de formación de ${staticCourse.title} en Academias Péndulo Almería`,
     og_image: dbData.og_image || staticCourse.imageUrl,
     indexable: dbData.indexable !== undefined ? dbData.indexable : 1,
+    // Opening Campaign & Seat Control
+    precio_matricula_habitual: dbData.precio_matricula_habitual !== undefined ? Number(dbData.precio_matricula_habitual) : 250,
+    precio_matricula_promocional: dbData.precio_matricula_promocional !== undefined ? Number(dbData.precio_matricula_promocional) : 0,
+    promocion_activa: Boolean(dbData.promocion_activa),
+    promocion_nombre: dbData.promocion_nombre || 'Oferta Especial de Apertura — Matrícula Gratis',
+    plazas_promocionales_max: dbData.plazas_promocionales_max !== undefined ? Number(dbData.plazas_promocionales_max) : 15,
+    plazas_promocionales_reservadas: dbData.plazas_promocionales_reservadas !== undefined ? Number(dbData.plazas_promocionales_reservadas) : 0,
+    plazas_promocionales_confirmadas: dbData.plazas_promocionales_confirmadas !== undefined ? Number(dbData.plazas_promocionales_confirmadas) : 0,
+    plazas_promocionales_disponibles: dbData.plazas_promocionales_disponibles !== undefined ? Number(dbData.plazas_promocionales_disponibles) : 15,
+    aforo_maximo_real: dbData.aforo_maximo_real !== undefined ? Number(dbData.aforo_maximo_real) : 25,
+    plazas_ocupadas_total: dbData.plazas_ocupadas_total !== undefined ? Number(dbData.plazas_ocupadas_total) : 0,
+    plazas_aforo_disponibles: dbData.plazas_aforo_disponibles !== undefined ? Number(dbData.plazas_aforo_disponibles) : 25,
+    lista_espera_activa: Boolean(dbData.lista_espera_activa),
+    promocion_fecha_inicio: dbData.promocion_fecha_inicio || null,
+    promocion_fecha_fin: dbData.promocion_fecha_fin || null,
+    convocatoria_actual: dbData.convocatoria_actual || 'Convocatoria 2026',
+    aplazame_habilitado: Boolean(dbData.aplazame_habilitado),
+    promocion_disponible: Boolean(dbData.promocion_disponible),
+    promocion_agotada: Boolean(dbData.promocion_agotada),
+    aforo_completo: Boolean(dbData.aforo_completo),
+    precio_matricula_vigente: dbData.precio_matricula_vigente !== undefined ? Number(dbData.precio_matricula_vigente) : 250,
+    ahorro_matricula: dbData.ahorro_matricula !== undefined ? Number(dbData.ahorro_matricula) : 0,
+    porcentaje_ocupacion_promo: dbData.porcentaje_ocupacion_promo !== undefined ? Number(dbData.porcentaje_ocupacion_promo) : 0,
+    porcentaje_ocupacion_aforo: dbData.porcentaje_ocupacion_aforo !== undefined ? Number(dbData.porcentaje_ocupacion_aforo) : 0,
+    mensaje_disponibilidad: dbData.mensaje_disponibilidad || ''
   };
+}
+
+export async function fetchPublicCampaignConfig(): Promise<CampaignGlobalConfig | null> {
+  try {
+    const res = await fetch('/api/public/campaign-config', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.warn('Error fetching campaign config:', err);
+    return null;
+  }
 }
 
 /**

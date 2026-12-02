@@ -25,7 +25,8 @@ export type CampusView =
   | 'admin-usuarios'
   | 'admin-correo'
   | 'admin-certificados'
-  | 'admin-whatsapp';
+  | 'admin-whatsapp'
+  | 'admin-campanas';
 
 export type SecretaryType =
   | 'Solicitud de certificado'

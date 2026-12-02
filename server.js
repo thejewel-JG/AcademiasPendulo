@@ -32,8 +32,19 @@ import {
   startWhatsappBot,
   disconnectWhatsappBot,
   sendTestAutoReplyMessage,
+  sendApplicationWhatsappNotice,
   getWhatsappBotState
 } from './whatsappBotService.js';
+import {
+  DEFAULT_CAMPAIGN_CONFIG,
+  computeCourseCampaignState,
+  getGlobalCampaignConfig,
+  reserveSeatAndCreateRequestAtomic,
+  releaseSeatsForRequestAtomic,
+  confirmPromotionalReservationAtomic,
+  promoteWaitlistRequestAtomic,
+  ensureOpeningCampaignMigration021
+} from './campaignService.js';
 
 dotenv.config();
 
@@ -3335,6 +3346,77 @@ async function sendSystemEmail({ to, subject, html, attachments }) {
   }
 }
 
+// Official Academy Notification Recipients (both Academias Péndulo & info@penduloformacion.com)
+function getAdminNotificationRecipients() {
+  const primary = (process.env.DEFAULT_NOTIFICATION_EMAIL || process.env.SMTP_USER || 'info.academiaspendulo@gmail.com').trim().toLowerCase();
+  const list = Array.from(new Set([primary, 'info.academiaspendulo@gmail.com', 'info@penduloformacion.com'].filter(Boolean)));
+  return list.join(', ');
+}
+
+function getAcademyWhatsappNumber(bankConfig) {
+  const raw = (bankConfig && bankConfig.whatsapp_numero) ? String(bankConfig.whatsapp_numero).replace(/\D+/g, '') : '';
+  return raw.length >= 9 ? (raw.length === 9 ? '34' + raw : raw) : '34620351622';
+}
+
+function generateContactInfoPDF(data) {
+  return new Promise((resolve, reject) => {
+    try {
+      const outputDir = path.join(__dirname, 'uploads', 'inscriptions');
+      if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+      }
+      const safeRef = String(data.reference || `INFO-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '');
+      const filePath = path.join(outputDir, `Ficha_Solicitud_${safeRef}.pdf`);
+      const doc = new PDFDocument({ margin: 45, size: 'A4' });
+      const stream = fs.createWriteStream(filePath);
+      doc.pipe(stream);
+
+      // Header bar
+      doc.rect(0, 0, doc.page.width, 82).fill('#09090b');
+      doc.fillColor('#dc2626').font('Helvetica-Bold').fontSize(18).text('ACADEMIAS PÉNDULO', 45, 22);
+      doc.fillColor('#ffffff').font('Helvetica').fontSize(9.5).text('Centro Oficial de Formación Profesional N.º 0400030892 · Carrera Doctoral 26, Almería', 45, 46);
+      doc.fillColor('#fca5a5').font('Helvetica-Bold').fontSize(9).text(`FICHA OFICIAL DE SOLICITUD DE INFORMACIÓN · REF: ${safeRef}`, 45, 62);
+
+      doc.moveDown(3.2);
+      doc.fillColor('#111827').font('Helvetica-Bold').fontSize(13).text('Datos del Alumno Interesado');
+      doc.moveTo(45, doc.y + 3).lineTo(550, doc.y + 3).strokeColor('#dc2626').lineWidth(1.5).stroke();
+      doc.moveDown(0.8);
+
+      const rows = [
+        ['Nombre y Apellidos:', data.fullName || '—'],
+        ['Curso / Especialidad:', `${data.courseTitle || '—'}${data.courseCode ? ` (${data.courseCode})` : ''}`],
+        ['Teléfono:', data.phone || 'No facilitado'],
+        ['Correo Electrónico:', data.email || 'No facilitado'],
+        ['Horario Preferido:', data.preferredSchedule || 'Indiferente'],
+        ['Situación Laboral:', data.employmentStatus || 'No especificada'],
+        ['Origen:', data.source || 'Web Academias Péndulo'],
+        ['Fecha de Solicitud:', new Date().toLocaleString('es-ES')]
+      ];
+
+      for (const [label, value] of rows) {
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#374151').text(label, 45, doc.y, { continued: true, width: 155 });
+        doc.font('Helvetica').fontSize(10).fillColor('#111827').text(` ${value}`);
+        doc.moveDown(0.45);
+      }
+
+      doc.moveDown(0.8);
+      doc.fillColor('#111827').font('Helvetica-Bold').fontSize(12).text('Comentarios / Consulta del Alumno');
+      doc.moveTo(45, doc.y + 3).lineTo(550, doc.y + 3).strokeColor('#e5e7eb').lineWidth(1).stroke();
+      doc.moveDown(0.6);
+      doc.font('Helvetica').fontSize(10).fillColor('#374151').text(data.message || 'Solicitud de información recibida desde la web.', { lineGap: 3 });
+
+      doc.moveDown(2);
+      doc.fontSize(8.5).fillColor('#6b7280').text('Documento generado automáticamente por Academias Péndulo · Tel. 620 351 622 / 950 253 025 · https://penduloformacion.com/', { align: 'center' });
+
+      doc.end();
+      stream.on('finish', () => resolve(filePath));
+      stream.on('error', reject);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 // Public Contact & Course Information Request endpoint
 app.post('/api/public/contact', async (req, res) => {
   try {
@@ -3418,17 +3500,49 @@ app.post('/api/public/contact', async (req, res) => {
       console.warn('Could not insert admin notification:', notifErr.message);
     }
 
-    // 4. Send email notification to Secretaría / Admin (info.academiaspendulo@gmail.com)
-    const adminNotificationEmail = process.env.DEFAULT_NOTIFICATION_EMAIL || process.env.SMTP_USER || 'info.academiaspendulo@gmail.com';
+    // 4. Generate PDF Ficha + Signed Download Link + Notify BOTH Emails & Academy WhatsApp
+    let contactPdfPath = null;
+    try {
+      contactPdfPath = await generateContactInfoPDF({
+        reference: secRef,
+        fullName,
+        courseTitle,
+        courseCode,
+        phone: userPhone,
+        email: userEmail,
+        preferredSchedule,
+        employmentStatus,
+        source: requestSource,
+        message: userMessage
+      });
+    } catch (pdfErr) {
+      console.warn('Contact PDF generation warning:', pdfErr.message);
+    }
+
+    const publicBaseUrl = process.env.PUBLIC_URL || 'https://penduloformacion.com';
+    const contactPdfToken = generateHmacSignature(`${reqId}:${userEmail}`);
+    const contactPdfUrl = `${publicBaseUrl}/api/public/contact-requests/${reqId}/pdf?token=${encodeURIComponent(contactPdfToken)}`;
+    const contactAttachments = (contactPdfPath && fs.existsSync(contactPdfPath))
+      ? [{ filename: `Ficha_Solicitud_${secRef}.pdf`, path: contactPdfPath }]
+      : [];
+
+    const adminNotificationEmails = getAdminNotificationRecipients();
+    const contactPhoneInlineHtml = userPhone ? ` (Tel.: <strong><a href="tel:${userPhone}" style="color: #dc2626; text-decoration: none;">${userPhone}</a></strong>)` : '';
+    const contactPhoneSubject = userPhone ? ` [Tel. ${userPhone}]` : '';
+
     sendSystemEmail({
-      to: adminNotificationEmail,
-      subject: `🔔 Nueva Solicitud de Información: ${fullName} - ${courseTitle}`,
+      to: adminNotificationEmails,
+      subject: `🔔 Alumno ${fullName}${contactPhoneSubject} solicita información sobre ${courseTitle} (${secRef})`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
-          <h2 style="color: #4f46e5; margin-top: 0;">Nueva Solicitud de Información en Secretaría</h2>
-          <p>Se ha recibido una nueva solicitud de información / plaza desde la web:</p>
-          <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
-            <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold; width: 140px;">Nombre:</td><td style="padding: 8px;">${fullName}</td></tr>
+          <h2 style="color: #dc2626; margin-top: 0;">Nueva Solicitud de Información — Academias Péndulo</h2>
+          <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 14px; border-radius: 8px; margin: 14px 0; font-size: 14px; color: #111827;">
+            <strong>Alumno ${fullName}</strong>${contactPhoneInlineHtml} solicita información sobre <strong>${courseTitle}</strong>.<br />
+            Puedes descargar sus datos en PDF aquí: <a href="${contactPdfUrl}" style="color: #dc2626; font-weight: bold;">${contactPdfUrl}</a>
+          </div>
+          <table style="width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 13px;">
+            <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold; width: 145px;">Referencia:</td><td style="padding: 8px; font-family: monospace; font-weight: bold; color: #dc2626;">${secRef}</td></tr>
+            <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Nombre:</td><td style="padding: 8px;">${fullName}</td></tr>
             <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Email:</td><td style="padding: 8px;"><a href="mailto:${userEmail}">${userEmail}</a></td></tr>
             <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Teléfono:</td><td style="padding: 8px;">${userPhone || 'No facilitado'}</td></tr>
             <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Curso solicitado:</td><td style="padding: 8px;">${courseTitle} (${courseCode || 'N/A'})</td></tr>
@@ -3437,10 +3551,26 @@ app.post('/api/public/contact', async (req, res) => {
             <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Mensaje / Notas:</td><td style="padding: 8px;">${userMessage}</td></tr>
             <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Origen:</td><td style="padding: 8px;">${requestSource}</td></tr>
           </table>
-          <p style="font-size: 12px; color: #6b7280; margin-top: 20px;">Fecha: ${new Date().toLocaleString('es-ES')}</p>
+          <p style="font-size: 12px; color: #6b7280; margin-top: 16px;">Se adjunta ficha completa en PDF. Fecha: ${new Date().toLocaleString('es-ES')}</p>
         </div>
-      `
+      `,
+      attachments: contactAttachments
     }).catch(err => console.warn('Admin notification email failed:', err.message));
+
+    // 4b. Send WhatsApp notification with PDF ficha to Academy's Official WhatsApp
+    getBankConfiguration()
+      .then(cfg => sendApplicationWhatsappNotice({
+        targetPhone: getAcademyWhatsappNumber(cfg),
+        studentFullName: fullName,
+        courseName: courseTitle,
+        pdfUrl: contactPdfUrl,
+        pdfPath: contactPdfPath,
+        pdfFileName: `Ficha_Solicitud_${secRef}.pdf`,
+        phone: userPhone,
+        email: userEmail,
+        requestNumber: secRef
+      }))
+      .catch(waErr => console.warn('Admin WhatsApp contact notice warning:', waErr.message));
 
     // 5. Send confirmation email to prospective student if valid email provided
     if (email && email.includes('@') && !email.includes('pendiente')) {
@@ -4733,45 +4863,10 @@ app.post('/api/public/inscription-request', async (req, res) => {
     const targetCourseCode = req.body.course_code || '';
     const rawCourseName = req.body.course_name ? String(req.body.course_name).trim() : '';
 
-    let whereClauses = [];
-    let params = [];
-    if (targetCourseId) {
-      whereClauses.push('id = ?');
-      params.push(targetCourseId);
-    }
-    if (targetCourseCode) {
-      whereClauses.push('codigo = ?');
-      params.push(targetCourseCode);
-    }
-    if (rawCourseName) {
-      whereClauses.push('nombre = ?');
-      params.push(rawCourseName);
-    }
-
-    let courseDb = null;
-    if (whereClauses.length > 0) {
-      const courseMatches = await query(`
-        SELECT id, codigo, nombre, modalidad, horas_totales, tipo_inscripcion,
-               precio_base, moneda, tipo_iva, porcentaje_iva, importe_iva, precio_final,
-               estado_disponibilidad
-        FROM especialidades
-        WHERE ${whereClauses.join(' OR ')}
-        LIMIT 1
-      `, params);
-      courseDb = courseMatches.length > 0 ? courseMatches[0] : null;
-    }
-
-    if (courseDb && (courseDb.estado_disponibilidad === 'CERRADA' || courseDb.estado_disponibilidad === 'SUSPENDIDA_TEMPORALMENTE' || courseDb.estado_disponibilidad === 'COMPLETA')) {
-      return res.status(400).json({
-        success: false,
-        error: 'Actualmente la matrícula de este curso se encuentra cerrada. Puedes solicitar información para conocer próximas convocatorias.'
-      });
-    }
-
     const {
       course_id,
-      course_name = courseDb ? courseDb.nombre : '',
-      course_code = courseDb ? courseDb.codigo : '',
+      course_name = rawCourseName,
+      course_code = targetCourseCode,
       center,
       edition,
       first_name,
@@ -4801,7 +4896,7 @@ app.post('/api/public/inscription-request', async (req, res) => {
     } = req.body;
 
     // Field Validations
-    if (!course_name || !first_name || !last_name_1 || !dni_nie || !birth_date || !phone || !email || !employment_status || !signature_name || !signature_date) {
+    if ((!course_name && !targetCourseId && !targetCourseCode) || !first_name || !last_name_1 || !dni_nie || !birth_date || !phone || !email || !employment_status || !signature_name || !signature_date) {
       return res.status(400).json({ error: 'Por favor, complete todos los campos obligatorios marcados con (*).' });
     }
 
@@ -4852,136 +4947,49 @@ app.post('/api/public/inscription-request', async (req, res) => {
       return res.status(400).json({ error: 'El DNI/NIE introducido no es válido. Compruebe los dígitos y la letra de control oficial española.' });
     }
 
-    // Duplicate submission protection (prevent double-submit within 2 minutes)
-    const recentDuplicate = await query(`
-      SELECT id, request_number, created_at FROM inscription_requests
-      WHERE dni_nie = ? AND (course_id = ? OR course_code = ? OR course_name = ?)
-      AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)
-      LIMIT 1
-    `, [cleanDni, course_id || '', course_code || '', course_name.trim()]);
-
-    if (recentDuplicate && recentDuplicate.length > 0) {
-      return res.status(409).json({
-        error: 'Ya hemos recibido una solicitud idéntica en los últimos minutos. Por favor, compruebe su correo electrónico o espere la confirmación de Secretaría.',
-        request_number: recentDuplicate[0].request_number
+    // 1. Atomic transactional seat reservation + duplicate guard + immutable price snapshot (FOR UPDATE lock)
+    let atomicResult;
+    try {
+      atomicResult = await reserveSeatAndCreateRequestAtomic({
+        targetCourseId,
+        targetCourseCode,
+        rawCourseName: course_name ? String(course_name).trim() : '',
+        cleanDni,
+        cleanEmail,
+        payload: req.body
+      });
+    } catch (atomicErr) {
+      const code = atomicErr.statusCode || 400;
+      return res.status(code).json({
+        success: false,
+        error: atomicErr.message,
+        code: atomicErr.code || 'RESERVATION_ERROR',
+        request_number: atomicErr.request_number || undefined
       });
     }
 
-    // Commercial snapshot inmutable (courseDb ya validado previamente)
-
-    // Modalidad fijada y snapshot comercial inmutable
-    const modalidadInscripcion = courseDb && courseDb.tipo_inscripcion
-      ? courseDb.tipo_inscripcion
-      : 'SOLICITUD_APROBACION';
-
-    const precioBaseSnapshot = courseDb && courseDb.precio_base !== null ? courseDb.precio_base : 0.00;
-    const monedaSnapshot = courseDb && courseDb.moneda ? courseDb.moneda : 'EUR';
-    const tipoIvaSnapshot = courseDb && courseDb.tipo_iva ? courseDb.tipo_iva : 'EXENTO';
-    const porcentajeIvaSnapshot = courseDb && courseDb.porcentaje_iva !== null ? courseDb.porcentaje_iva : 0.00;
-    const importeIvaSnapshot = courseDb && courseDb.importe_iva !== null ? courseDb.importe_iva : 0.00;
-    const precioFinalSnapshot = courseDb && courseDb.precio_final !== null ? courseDb.precio_final : 0.00;
-
-    // Estados administrativos separados:
-    // Modalidad A (COMPRA DIRECTA): pasa al pago sin requerir preaprobación de Secretaría (PREAPROBADA)
-    // Modalidad B (SOLICITUD_APROBACION): requiere preaprobación académica previa de Secretaría (NUEVA)
-    // REGLA OBLIGATORIA: En ningún caso se concede acceso al campus (estado_matricula = PENDIENTE)
-    let estadoSolicitud = 'NUEVA';
-    let legacyStatus = 'Nueva';
-    if (modalidadInscripcion === 'COMPRA_DIRECTA') {
-      estadoSolicitud = 'PREAPROBADA';
-      legacyStatus = 'Aceptada';
-    }
-    const estadoPago = 'PENDIENTE_TRANSFERENCIA';
-    const estadoMatricula = 'PENDIENTE';
-
-    // Generate Unique Request Number (e.g. PEN-2026-000001)
-    const maxRow = await query(`SELECT COALESCE(MAX(id), 0) as maxId FROM inscription_requests`);
-    const currentYear = new Date().getFullYear();
-    let nextSeqNum = maxRow[0].maxId + 1;
-    let requestNumber = `PEN-${currentYear}-${nextSeqNum.toString().padStart(6, '0')}`;
-    while ((await query(`SELECT id FROM inscription_requests WHERE request_number = ? LIMIT 1`, [requestNumber])).length > 0) {
-      nextSeqNum++;
-      requestNumber = `PEN-${currentYear}-${nextSeqNum.toString().padStart(6, '0')}`;
-    }
-
-    // 1. Insert into Database with Snapshots, Separated Statuses, and Unique Bank Transfer Reference
-    const insertResult = await query(`
-      INSERT INTO inscription_requests (
-        request_number, course_id, course_name, course_code, center, edition,
-        first_name, last_name_1, last_name_2, dni_nie, birth_date, phone, email,
-        address, postal_code, city, province, employment_status, company_activity,
-        academic_level, academic_degree, additional_training,
-        observations, truth_declaration, subsidized_training_acceptance, contact_authorization,
-        privacy_acceptance, marketing_consent, signature_name, signature_date,
-        modalidad_inscripcion, precio_base_snapshot, moneda_snapshot,
-        tipo_iva_snapshot, porcentaje_iva_snapshot, importe_iva_snapshot, precio_final_snapshot,
-        estado_solicitud, estado_pago, estado_matricula, status, referencia_transferencia, created_at
-      ) VALUES (
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, NOW()
-      )
-    `, [
+    const {
+      requestId,
       requestNumber,
-      courseDb ? courseDb.id : (course_id || null),
-      course_name.trim(),
-      courseDb ? courseDb.codigo : (course_code ? course_code.trim() : null),
-      center ? center.trim() : 'Academias Péndulo - Almería',
-      edition ? edition.trim() : `Convocatoria ${currentYear}`,
-      first_name.trim(),
-      last_name_1.trim(),
-      last_name_2 ? last_name_2.trim() : null,
-      cleanDni,
-      birth_date,
-      phone.trim(),
-      cleanEmail,
-      address ? address.trim() : null,
-      postal_code ? postal_code.trim() : null,
-      city ? city.trim() : 'Almería',
-      province ? province.trim() : 'Almería',
-      employment_status,
-      company_activity ? company_activity.trim() : null,
-      String(academic_level).trim(),
-      String(academic_degree).trim(),
-      additional_training && String(additional_training).trim() !== '' ? String(additional_training).trim() : null,
-      observations ? observations.trim() : null,
-      truth_declaration ? 1 : 0,
-      subsidized_training_acceptance ? 1 : 0,
-      contact_authorization ? 1 : 0,
-      privacy_acceptance ? 1 : 0,
-      marketing_consent ? 1 : 0,
-      signature_name.trim(),
-      signature_date,
+      courseName: resolvedCourseName,
+      courseCode: resolvedCourseCode,
+      edition: resolvedEdition,
       modalidadInscripcion,
-      precioBaseSnapshot,
       monedaSnapshot,
-      tipoIvaSnapshot,
-      porcentajeIvaSnapshot,
-      importeIvaSnapshot,
       precioFinalSnapshot,
+      esPromocionApertura,
+      promocionNombreSnapshot,
+      precioMatriculaHabitualSnap,
+      descuentoMatriculaSnap,
+      precioMatriculaAplicado,
+      esListaEspera,
       estadoSolicitud,
       estadoPago,
       estadoMatricula,
-      legacyStatus,
-      requestNumber
-    ]);
+      courseStateAfter
+    } = atomicResult;
 
-    const requestId = insertResult.insertId;
-
-    // Log History Event: REQUEST_CREATED
-    await query(`
-      INSERT INTO inscription_request_history (request_id, user_id, event_type, description, created_at)
-      VALUES (?, NULL, 'REQUEST_CREATED', ?, NOW())
-    `, [
-      requestId,
-      `Solicitud registrada por el aspirante. Modalidad: ${modalidadInscripcion}. Precio: ${precioFinalSnapshot} ${monedaSnapshot}. Estado inicial solicitud: ${estadoSolicitud}. Matrícula: ${estadoMatricula}.`
-    ]);
+    const currentYear = new Date().getFullYear();
 
     // Internal notification for Administration / Secretaría
     try {
@@ -4991,7 +4999,12 @@ app.post('/api/public/inscription-request', async (req, res) => {
         JOIN roles r ON ur.rol_id = r.id
         WHERE r.codigo IN ('ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION')
       `);
-      const notifMsg = `Nueva solicitud (${requestNumber}) de ${first_name.trim()} ${last_name_1.trim()} para "${course_name.trim()}" [Modalidad: ${modalidadInscripcion === 'COMPRA_DIRECTA' ? 'Compra Directa' : 'Solicitud con Aprobación'}]`;
+      const tagLabel = esListaEspera
+        ? 'LISTA DE ESPERA'
+        : esPromocionApertura
+        ? `PROMO APERTURA · MATRÍCULA ${precioMatriculaAplicado.toFixed(0)} €`
+        : `MATRÍCULA HABITUAL ${precioMatriculaAplicado.toFixed(0)} €`;
+      const notifMsg = `Nueva solicitud (${requestNumber}) de ${first_name.trim()} ${last_name_1.trim()} para "${resolvedCourseName}" [${tagLabel}]`;
       for (const adm of adminUsers) {
         const notifId = `notif-inscr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
         await query(`
@@ -5006,10 +5019,10 @@ app.post('/api/public/inscription-request', async (req, res) => {
     // 2. Generate PDF and save file path
     const pdfData = {
       request_number: requestNumber,
-      course_name: course_name.trim(),
-      course_code: course_code ? course_code.trim() : '',
+      course_name: resolvedCourseName,
+      course_code: resolvedCourseCode || '',
       center: center ? center.trim() : 'Academias Péndulo - Almería',
-      edition: edition ? edition.trim() : `Convocatoria ${currentYear}`,
+      edition: resolvedEdition || `Convocatoria ${currentYear}`,
       first_name: first_name.trim(),
       last_name_1: last_name_1.trim(),
       last_name_2: last_name_2 ? last_name_2.trim() : '',
@@ -5055,18 +5068,53 @@ app.post('/api/public/inscription-request', async (req, res) => {
       });
     }
 
-    // Fetch active official bank configuration (Requirement 1)
+    // Fetch active official bank configuration
     const bankConfig = await getBankConfiguration();
 
-    // UX user messaging according to Section 1 & 2
-    const confirmationUserMessage = modalidadInscripcion === 'COMPRA_DIRECTA'
+    // Official confirmation user message per specification
+    const confirmationUserMessage = esListaEspera
+      ? 'El aforo actual de esta convocatoria está completo, pero hemos registrado tu solicitud en nuestra Lista de Espera prioritaria. Nuestro equipo de Secretaría se pondrá en contacto contigo en cuanto se libere una plaza o se abra un nuevo grupo.'
+      : esPromocionApertura
+      ? '¡Enhorabuena! Hemos recibido tu solicitud de matrícula con la promoción de apertura. Tu plaza promocional ha quedado reservada. Nuestro equipo se pondrá en contacto contigo para comprobar los requisitos de acceso y formalizar tu matrícula.'
+      : modalidadInscripcion === 'COMPRA_DIRECTA'
       ? 'Hemos registrado tu solicitud en Compra Directa. Para formalizar tu plaza, realiza la transferencia bancaria con los datos indicados a continuación. No recibirás acceso al campus hasta que Administración compruebe el ingreso.'
-      : 'Hemos recibido tu solicitud de admisión. Secretaría revisará tu titulación y documentación académica. Una vez preaprobada, recibirás las instrucciones bancarias para el abono.';
+      : 'Hemos recibido tu solicitud de matrícula. Secretaría revisará tus requisitos de acceso y se pondrá en contacto contigo para formalizar la matrícula definitiva.';
 
-    // 3. Send Automatic Email to Applicant (with attached official PDF and bank details if direct purchase)
+    // 3. Send Automatic Confirmation Email to Applicant
     try {
+      const promoSummaryHtml = esListaEspera
+        ? `
+          <div style="background-color: #fffbeb; border: 2px solid #fcd34d; padding: 16px; border-radius: 12px; margin: 18px 0; font-size: 13px; color: #92400e;">
+            <strong>Estado: Lista de Espera Prioritaria</strong><br />
+            Te avisaremos por teléfono o correo electrónico en cuanto se libere una plaza disponible en esta especialidad.
+          </div>
+        `
+        : esPromocionApertura
+        ? `
+          <div style="background-color: #ecfdf5; border: 2px solid #6ee7b7; padding: 18px; border-radius: 12px; margin: 18px 0;">
+            <p style="margin: 0 0 10px 0; font-size: 14px; font-weight: bold; color: #065f46; text-transform: uppercase;">
+              🎉 Reserva Promocional Confirmada — ${promocionNombreSnapshot || 'Oferta Especial de Apertura'}
+            </p>
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #1f2937;">
+              <tr><td style="padding: 4px 0; font-weight: bold;">Precio habitual de matrícula:</td><td style="padding: 4px 0; text-decoration: line-through; color: #6b7280;">${precioMatriculaHabitualSnap.toFixed(2)} €</td></tr>
+              <tr><td style="padding: 4px 0; font-weight: bold;">Descuento aplicado:</td><td style="padding: 4px 0; font-weight: bold; color: #059669;">-${descuentoMatriculaSnap.toFixed(2)} €</td></tr>
+              <tr><td style="padding: 4px 0; font-weight: bold;">Importe de matrícula reservado:</td><td style="padding: 4px 0; font-size: 16px; font-weight: 900; color: #059669;">${precioMatriculaAplicado.toFixed(2)} € (MATRÍCULA GRATIS)</td></tr>
+            </table>
+            <p style="margin: 10px 0 0 0; font-size: 12px; color: #065f46; line-height: 1.4;">
+              <strong>Importante:</strong> La gratuidad aplica exclusivamente al importe de la matrícula, no al precio completo de la formación. Conservas este precio de matrícula de ${precioMatriculaAplicado.toFixed(2)} € aunque posteriormente se agoten las plazas promocionales.
+            </p>
+          </div>
+          <div style="background-color: #f9fafb; border-left: 4px solid #dc2626; padding: 14px; border-radius: 8px; margin: 15px 0; font-size: 13px; color: #374151;">
+            <strong>Siguientes pasos:</strong><br />
+            1. Nuestro equipo de Secretaría revisará tu solicitud y comprobará los requisitos de acceso.<br />
+            2. Nos pondremos en contacto contigo por teléfono o WhatsApp (620 351 622 / 950 253 025) para formalizar tu matrícula.<br />
+            3. El acceso al Campus Virtual se activará únicamente tras completar las comprobaciones administrativas.
+          </div>
+        `
+        : '';
+
       let bankInstructionsHtml = '';
-      if (modalidadInscripcion === 'COMPRA_DIRECTA') {
+      if (!esListaEspera && !esPromocionApertura && modalidadInscripcion === 'COMPRA_DIRECTA') {
         bankInstructionsHtml = `
           <div style="background-color: #f0fdf4; border: 2px solid #86efac; padding: 18px; border-radius: 12px; margin: 20px 0;">
             <p style="margin: 0 0 10px 0; font-size: 14px; font-weight: bold; color: #166534; text-transform: uppercase;">
@@ -5077,54 +5125,51 @@ app.post('/api/public/inscription-request', async (req, res) => {
               <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">IBAN:</td><td style="padding: 4px 0; font-family: monospace; font-weight: bold; color: #166534;">${bankConfig.iban || '(Configurado en Secretaría)'}</td></tr>
               ${bankConfig.entidad_bancaria ? `<tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Entidad:</td><td style="padding: 4px 0;">${bankConfig.entidad_bancaria}</td></tr>` : ''}
               ${bankConfig.bic_swift ? `<tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">BIC/SWIFT:</td><td style="padding: 4px 0; font-family: monospace;">${bankConfig.bic_swift}</td></tr>` : ''}
-              <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Curso:</td><td style="padding: 4px 0;">${course_name.trim()}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Importe exacto:</td><td style="padding: 4px 0; font-weight: bold; color: #dc2626;">${Number(precioFinalSnapshot).toFixed(2)} ${monedaSnapshot}</td></tr>
+              <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Curso:</td><td style="padding: 4px 0;">${resolvedCourseName}</td></tr>
+              <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Importe matrícula:</td><td style="padding: 4px 0; font-weight: bold; color: #dc2626;">${precioMatriculaAplicado.toFixed(2)} ${monedaSnapshot}</td></tr>
               <tr><td style="padding: 4px 0; font-weight: bold; color: #374151;">Concepto / Referencia única:</td><td style="padding: 4px 0; font-family: monospace; font-weight: bold; color: #dc2626;">${requestNumber}</td></tr>
             </table>
-            <p style="margin: 12px 0 0 0; font-size: 12px; color: #15803d; line-height: 1.4;">
-              ${bankConfig.instrucciones_adicionales || 'Indique siempre la Referencia Única de su solicitud en el concepto de la transferencia bancaria.'}
-            </p>
-          </div>
-          <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px; border-radius: 8px; margin: 15px 0; font-size: 12px; color: #92400e;">
-            <strong>Normativa de matriculación:</strong> La realización de la transferencia o envío del justificante no concede acceso automático al campus. La activación se realiza tras la comprobación contable de Administración.
           </div>
         `;
       }
 
+      const applicantSubject = esPromocionApertura
+        ? `🎉 Plaza promocional reservada (Matrícula 0 €) · Ref. ${requestNumber} — Academias Péndulo`
+        : esListaEspera
+        ? `Lista de espera confirmada (${requestNumber}) — Academias Péndulo`
+        : `Hemos recibido tu solicitud de matrícula (${requestNumber}) — Academias Péndulo`;
+
       await sendSystemEmail({
         to: cleanEmail,
-        subject: `Hemos recibido tu solicitud de inscripción (${requestNumber}) — Academias Péndulo`,
+        subject: applicantSubject,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 25px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
             <div style="text-align: center; margin-bottom: 20px;">
               <h1 style="color: #dc2626; margin: 0;">Academias Péndulo</h1>
-              <p style="color: #4b5563; font-size: 14px; margin-top: 4px;">Formación Oficial en Automoción</p>
+              <p style="color: #4b5563; font-size: 14px; margin-top: 4px;">Centro Autorizado N.º 0400030892 · Almería</p>
             </div>
             <hr style="border: none; border-top: 1px solid #f3f4f6; margin: 20px 0;" />
             
             <p style="font-size: 16px; color: #1f2937;">Hola <strong>${first_name.trim()}</strong>,</p>
-            
             <p style="font-size: 15px; color: #374151; line-height: 1.5;">${confirmationUserMessage}</p>
             
             <div style="background-color: #fef2f2; padding: 18px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #dc2626; text-align: center;">
-              <p style="margin: 0; font-size: 13px; color: #991b1b; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">Tu número oficial de solicitud y referencia de pago es:</p>
+              <p style="margin: 0; font-size: 12px; color: #991b1b; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">Referencia oficial de tu solicitud:</p>
               <p style="margin: 8px 0 0 0; font-size: 24px; font-weight: 900; color: #dc2626; letter-spacing: 1px;">${requestNumber}</p>
             </div>
 
             <div style="background-color: #f9fafb; padding: 14px; border-radius: 8px; margin: 15px 0; font-size: 13px; color: #4b5563;">
-              <p style="margin: 0 0 6px 0;"><strong>Curso:</strong> ${course_name.trim()}</p>
-              <p style="margin: 0 0 6px 0;"><strong>Modalidad de inscripción:</strong> ${modalidadInscripcion === 'COMPRA_DIRECTA' ? 'Compra directa' : 'Solicitud con aprobación previa'}</p>
-              <p style="margin: 0;"><strong>Precio del curso:</strong> ${Number(precioFinalSnapshot).toFixed(2)} ${monedaSnapshot}</p>
+              <p style="margin: 0 0 6px 0;"><strong>Curso seleccionado:</strong> ${resolvedCourseName} ${resolvedCourseCode ? `(${resolvedCourseCode})` : ''}</p>
+              <p style="margin: 0 0 6px 0;"><strong>Convocatoria:</strong> ${resolvedEdition}</p>
+              <p style="margin: 0 0 6px 0;"><strong>Importe de matrícula aplicado:</strong> ${precioMatriculaAplicado.toFixed(2)} €</p>
+              <p style="margin: 0;"><strong>Precio del curso:</strong> ${precioFinalSnapshot > 0 ? `${Number(precioFinalSnapshot).toFixed(2)} ${monedaSnapshot}` : 'A informar por Secretaría según convocatoria'}</p>
             </div>
 
+            ${promoSummaryHtml}
             ${bankInstructionsHtml}
             
-            <p style="font-size: 14px; color: #4b5563; line-height: 1.6;">Adjunto a este correo electrónico encontrarás una copia oficial en PDF con todos los datos y la firma de tu solicitud de inscripción.</p>
-            
-            <p style="font-size: 15px; color: #1f2937; font-weight: bold; margin-top: 25px;">Gracias por confiar en Academias Péndulo — Formación en Automoción.</p>
-            
-            <hr style="border: none; border-top: 1px solid #f3f4f6; margin: 25px 0;" />
-            <p style="font-size: 11px; color: #9ca3af; text-align: center;">Este mensaje ha sido generado automáticamente. Por favor guarda el PDF adjunto como justificante.</p>
+            <p style="font-size: 14px; color: #4b5563; line-height: 1.6;">Adjunto encontrarás copia en PDF de tu solicitud. Para cualquier consulta puedes contactarnos en <strong>620 351 622</strong> / <strong>950 253 025</strong> o en Carrera Doctoral 26, Almería.</p>
+            <p style="font-size: 15px; color: #1f2937; font-weight: bold; margin-top: 25px;">Gracias por confiar en Academias Péndulo.</p>
           </div>
         `,
         attachments: inscriptionAttachments
@@ -5133,8 +5178,11 @@ app.post('/api/public/inscription-request', async (req, res) => {
       console.warn('Error sending inscription email to applicant:', appMailErr);
     }
 
-    // 4. Send Notice to Admin / Secretaría (with attached official PDF)
-    const adminNotificationEmail = process.env.DEFAULT_NOTIFICATION_EMAIL || process.env.SMTP_USER || 'info.academiaspendulo@gmail.com';
+    // 4. Send Notification Email to BOTH Academy Emails (info.academiaspendulo@gmail.com + info@penduloformacion.com) & Academy WhatsApp with PDF
+    const adminNotificationEmail = getAdminNotificationRecipients();
+    const publicBaseUrl = process.env.PUBLIC_URL || 'https://penduloformacion.com';
+    const signedPdfToken = generateHmacSignature(`${requestNumber}:${cleanEmail}`);
+    const signedPdfDownloadUrl = `${publicBaseUrl}/api/public/inscriptions/${requestNumber}/pdf?token=${encodeURIComponent(signedPdfToken)}`;
     const ACADEMIC_LEVEL_LABELS_EMAIL = {
       sin_estudios: 'Sin estudios finalizados',
       primaria: 'Educación Primaria',
@@ -5150,32 +5198,42 @@ app.post('/api/public/inscription-request', async (req, res) => {
     };
 
     try {
+      const adminSubjectTag = esListaEspera
+        ? 'LISTA DE ESPERA'
+        : esPromocionApertura
+        ? 'PROMO APERTURA 0€'
+        : `MATRÍCULA ${precioMatriculaAplicado.toFixed(0)}€`;
+
+      const cleanStudentPhone = String(phone || '').trim();
+      const inscPhoneInlineHtml = cleanStudentPhone ? ` (Tel.: <strong><a href="tel:${cleanStudentPhone}" style="color: #dc2626; text-decoration: none;">${cleanStudentPhone}</a></strong>)` : '';
+      const inscPhoneSubject = cleanStudentPhone ? ` [Tel. ${cleanStudentPhone}]` : '';
+
       await sendSystemEmail({
         to: adminNotificationEmail,
-        subject: `📋 Nueva solicitud [${modalidadInscripcion}]: ${candidateFullName} (${requestNumber})`,
+        subject: `📋 Alumno ${candidateFullName}${inscPhoneSubject} solicita información/matrícula sobre ${resolvedCourseName} [${adminSubjectTag}] (${requestNumber})`,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
-            <h2 style="color: #dc2626; margin-top: 0;">Nueva Solicitud de Admisión</h2>
-            <p>Se ha recibido una nueva solicitud de admisión en el portal web (PDF oficial adjunto):</p>
-            <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold; width: 140px;">Nº Solicitud / Ref:</td><td style="padding: 8px; font-weight: bold; color: #dc2626;">${requestNumber}</td></tr>
+            <h2 style="color: #dc2626; margin-top: 0;">Nueva Solicitud de Matrícula (${adminSubjectTag})</h2>
+            <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 14px; border-radius: 8px; margin: 14px 0; font-size: 14px; color: #111827;">
+              <strong>Alumno ${candidateFullName}</strong>${inscPhoneInlineHtml} solicita información sobre <strong>${resolvedCourseName}</strong>.<br />
+              Puedes descargar sus datos en PDF en: <a href="${signedPdfDownloadUrl}" style="color: #dc2626; font-weight: bold;">${signedPdfDownloadUrl}</a>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 13px;">
+              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold; width: 170px;">Nº Solicitud / Ref:</td><td style="padding: 8px; font-weight: bold; color: #dc2626;">${requestNumber}</td></tr>
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Nombre:</td><td style="padding: 8px;">${candidateFullName}</td></tr>
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">DNI/NIE:</td><td style="padding: 8px; font-family: monospace; font-weight: bold;">${cleanDni}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Curso:</td><td style="padding: 8px; font-weight: bold;">${course_name}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Modalidad Inscripción:</td><td style="padding: 8px; font-weight: bold; color: ${modalidadInscripcion === 'COMPRA_DIRECTA' ? '#16a34a' : '#2563eb'};">${modalidadInscripcion}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Precio Snapshot:</td><td style="padding: 8px; font-weight: bold;">${Number(precioFinalSnapshot).toFixed(2)} ${monedaSnapshot}</td></tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Curso:</td><td style="padding: 8px; font-weight: bold;">${resolvedCourseName} (${resolvedCourseCode || ''})</td></tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Tipo de reserva:</td><td style="padding: 8px; font-weight: bold; color: ${esPromocionApertura ? '#059669' : esListaEspera ? '#d97706' : '#1f2937'};">${adminSubjectTag}</td></tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Matrícula aplicada:</td><td style="padding: 8px; font-weight: bold;">${precioMatriculaAplicado.toFixed(2)} € (Habitual: ${precioMatriculaHabitualSnap.toFixed(2)} € · Dto: -${descuentoMatriculaSnap.toFixed(2)} €)</td></tr>
+              ${courseStateAfter ? `<tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Plazas promo restantes:</td><td style="padding: 8px; font-weight: bold;">${courseStateAfter.plazas_promocionales_disponibles} / ${courseStateAfter.plazas_promocionales_max} (Aforo ocupado: ${courseStateAfter.plazas_ocupadas_total}/${courseStateAfter.aforo_maximo_real})</td></tr>` : ''}
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Teléfono:</td><td style="padding: 8px;"><a href="tel:${phone}">${phone}</a></td></tr>
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Email:</td><td style="padding: 8px;"><a href="mailto:${cleanEmail}">${cleanEmail}</a></td></tr>
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Nivel de Estudios:</td><td style="padding: 8px;">${ACADEMIC_LEVEL_LABELS_EMAIL[academic_level] || academic_level}</td></tr>
               <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Estudios/Titulación:</td><td style="padding: 8px; font-weight: bold;">${String(academic_degree).trim()}</td></tr>
-              ${additional_training && String(additional_training).trim() !== '' ? `<tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Formación complementaria:</td><td style="padding: 8px;">${String(additional_training).trim()}</td></tr>` : ''}
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Situación Laboral:</td><td style="padding: 8px;">${employment_status}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Estado Solicitud:</td><td style="padding: 8px; font-weight: bold;">${estadoSolicitud}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Estado Pago:</td><td style="padding: 8px; font-weight: bold;">${estadoPago}</td></tr>
-              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Estado Matrícula:</td><td style="padding: 8px; font-weight: bold;">${estadoMatricula} (Sin acceso al campus)</td></tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px; font-weight: bold;">Estado Matrícula:</td><td style="padding: 8px; font-weight: bold;">${estadoMatricula} (Sin acceso automático al campus)</td></tr>
             </table>
-            <p style="margin-top: 20px; text-align: center;">
-              <a href="http://localhost:3000/#campus" style="background: #dc2626; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Acceder a Secretaría para Revisar Solicitud</a>
+            <p style="margin-top: 18px; text-align: center;">
+              <a href="${signedPdfDownloadUrl}" style="background: #dc2626; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Descargar Ficha del Alumno (PDF)</a>
             </p>
           </div>
         `,
@@ -5185,17 +5243,43 @@ app.post('/api/public/inscription-request', async (req, res) => {
       console.warn('Error sending inscription notification email to admin:', admMailErr);
     }
 
+    // 4b. Send WhatsApp notification with PDF ficha + download link to Academy's Official WhatsApp (34620351622)
+    try {
+      await sendApplicationWhatsappNotice({
+        targetPhone: getAcademyWhatsappNumber(bankConfig),
+        studentFullName: candidateFullName,
+        courseName: resolvedCourseName,
+        pdfUrl: signedPdfDownloadUrl,
+        pdfPath: generatedPdfPath,
+        pdfFileName: `Solicitud_Inscripcion_${requestNumber}.pdf`,
+        phone: phone.trim(),
+        email: cleanEmail,
+        requestNumber
+      });
+    } catch (waErr) {
+      console.warn('Error sending inscription WhatsApp notification to academy:', waErr.message);
+    }
+
     res.status(201).json({
       success: true,
       request_number: requestNumber,
       referencia_transferencia: requestNumber,
+      course_name: resolvedCourseName,
+      course_code: resolvedCourseCode,
       modalidad_inscripcion: modalidadInscripcion,
       precio_final: precioFinalSnapshot,
       moneda: monedaSnapshot,
+      es_promocion_apertura: esPromocionApertura,
+      promocion_nombre: promocionNombreSnapshot,
+      precio_matricula_habitual: precioMatriculaHabitualSnap,
+      descuento_matricula: descuentoMatriculaSnap,
+      precio_matricula_aplicado: precioMatriculaAplicado,
+      es_lista_espera: esListaEspera,
       estado_solicitud: estadoSolicitud,
       estado_pago: estadoPago,
       estado_matricula: estadoMatricula,
-      bank_details: modalidadInscripcion === 'COMPRA_DIRECTA' ? bankConfig : null,
+      course_state: courseStateAfter,
+      bank_details: !esPromocionApertura && !esListaEspera && modalidadInscripcion === 'COMPRA_DIRECTA' ? bankConfig : null,
       message: confirmationUserMessage
     });
 
@@ -5314,6 +5398,152 @@ app.get('/api/public/inscriptions/:requestNumber/pdf', async (req, res) => {
   } catch (error) {
     console.error('Public download inscription PDF error:', error);
     res.status(500).json({ error: 'Error al descargar la solicitud en PDF.' });
+  }
+});
+
+// PUBLIC (HMAC Token Protected): Download Contact / Info Request PDF Ficha
+app.get('/api/public/contact-requests/:id/pdf', async (req, res) => {
+  try {
+    const reqId = req.params.id;
+    const rows = await query(`SELECT * FROM contact_requests WHERE id = ? LIMIT 1`, [reqId]);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Solicitud de información no encontrada.' });
+    }
+    const item = rows[0];
+    const reqToken = req.query.token;
+    let authorized = Boolean(reqToken && verifyHmacSignature(`${reqId}:${item.email}`, String(reqToken)));
+
+    if (!authorized) {
+      const cookies = parseCookies(req);
+      const sessionToken = cookies.campus_session || (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null);
+      if (sessionToken) {
+        const tokenH = hashToken(sessionToken);
+        const sRows = await query(`
+          SELECT (SELECT GROUP_CONCAT(r.codigo) FROM usuario_roles ur JOIN roles r ON ur.rol_id = r.id WHERE ur.usuario_id = u.id) as roles
+          FROM sesiones s JOIN usuarios u ON s.usuario_id = u.id
+          WHERE s.token_hash = ? AND s.revocado_en IS NULL AND s.expiracion > NOW() LIMIT 1
+        `, [tokenH]);
+        if (sRows && sRows.length > 0 && (sRows[0].roles || '').split(',').some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+          authorized = true;
+        }
+      }
+    }
+
+    if (!authorized) {
+      return res.status(403).json({ error: 'Acceso no autorizado para descargar esta ficha.' });
+    }
+
+    const fullName = `${item.first_name || ''} ${item.last_name || ''}`.trim();
+    const safeRef = String(reqId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const pdfPath = await generateContactInfoPDF({
+      reference: safeRef,
+      fullName,
+      courseTitle: item.course_name,
+      courseCode: item.course_code,
+      phone: item.phone,
+      email: item.email,
+      preferredSchedule: item.preferred_schedule,
+      employmentStatus: item.employment_status,
+      source: item.source,
+      message: item.message || item.comments
+    });
+    res.download(pdfPath, `Ficha_Solicitud_${safeRef}.pdf`);
+  } catch (error) {
+    console.error('Public contact PDF download error:', error);
+    res.status(500).json({ error: 'Error al generar o descargar la ficha en PDF.' });
+  }
+});
+
+// LOCALHOST-ONLY TEST ENDPOINT: Test dual email + WhatsApp PDF application notice without altering academy production number
+app.post('/api/whatsapp-bot/test-application-dispatch', async (req, res) => {
+  try {
+    const clientIp = req.ip || req.connection?.remoteAddress || '';
+    const isLocal = clientIp === '127.0.0.1' || clientIp === '::1' || clientIp.includes('127.0.0.1');
+    if (!isLocal) {
+      return res.status(403).json({ error: 'Solo disponible en entorno local.' });
+    }
+
+    const targetEmail = (req.body?.email || 'info@penduloformacion.com').trim();
+    const targetWhatsapp = String(req.body?.whatsapp || '34633977320').replace(/\D+/g, '');
+    const studentFullName = req.body?.studentFullName || 'Juan García López (Prueba Real)';
+    const courseName = req.body?.courseName || 'MANTENIMIENTO DE LOS SISTEMAS ELÉCTRICOS Y ELECTRÓNICOS DE VEHÍCULOS (TMVG0209)';
+    const ref = `PEN-TEST-${Date.now().toString().slice(-6)}`;
+
+    const pdfPath = await generateInscriptionPDF({
+      request_number: ref,
+      course_name: courseName,
+      course_code: 'TMVG0209',
+      center: 'Academias Péndulo - Almería',
+      edition: 'Convocatoria 2026 (Prueba Notificación)',
+      first_name: 'Juan',
+      last_name_1: 'García',
+      last_name_2: 'López',
+      dni_nie: '12345678Z',
+      birth_date: '1996-04-12',
+      phone: '600 112 233',
+      email: 'alumno.prueba@penduloformacion.com',
+      address: 'Carrera Doctoral 26',
+      postal_code: '04005',
+      city: 'Almería',
+      province: 'Almería',
+      employment_status: 'Desempleado/a',
+      academic_level: 'eso',
+      academic_degree: 'Graduado en ESO',
+      observations: 'Prueba real de envío automático a correo y WhatsApp con ficha PDF.',
+      truth_declaration: true,
+      privacy_acceptance: true,
+      signature_name: studentFullName,
+      signature_date: new Date().toISOString().split('T')[0]
+    });
+
+    const publicBaseUrl = process.env.PUBLIC_URL || 'https://penduloformacion.com';
+    const token = generateHmacSignature(`${ref}:alumno.prueba@penduloformacion.com`);
+    const downloadUrl = `${publicBaseUrl}/api/public/inscriptions/${ref}/pdf?token=${encodeURIComponent(token)}`;
+
+    const testStudentPhone = req.body?.studentPhone || '600 112 233';
+    const emailResult = await sendSystemEmail({
+      to: targetEmail,
+      subject: `📋 [PRUEBA] Alumno ${studentFullName} [Tel. ${testStudentPhone}] solicita información sobre ${courseName}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
+          <h2 style="color: #dc2626; margin-top: 0;">Prueba de Notificación de Solicitud — Academias Péndulo</h2>
+          <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 14px; border-radius: 8px; margin: 14px 0; font-size: 14px; color: #111827;">
+            <strong>Alumno ${studentFullName}</strong> (Tel.: <strong><a href="tel:${testStudentPhone}" style="color: #dc2626; text-decoration: none;">${testStudentPhone}</a></strong>) solicita información sobre <strong>${courseName}</strong>.<br />
+            Puedes descargar sus datos en: <a href="${downloadUrl}" style="color: #dc2626; font-weight: bold;">${downloadUrl}</a>
+          </div>
+          <p style="font-size: 13px; color: #374151;">Adjunto a este correo encontrarás la ficha oficial completa del alumno en formato PDF (<strong>${path.basename(pdfPath)}</strong>).</p>
+          <p style="font-size: 12px; color: #6b7280;">En producción, todas las solicitudes se enviarán a <strong>info.academiaspendulo@gmail.com</strong>, a <strong>info@penduloformacion.com</strong> y al WhatsApp oficial de la academia (<strong>+34 620 351 622</strong>).</p>
+        </div>
+      `,
+      attachments: [{ filename: `Ficha_Alumno_${ref}.pdf`, path: pdfPath }]
+    });
+
+    const waResult = await sendApplicationWhatsappNotice({
+      targetPhone: targetWhatsapp,
+      studentFullName,
+      courseName,
+      pdfUrl: downloadUrl,
+      pdfPath,
+      pdfFileName: `Ficha_Alumno_${ref}.pdf`,
+      phone: testStudentPhone,
+      email: 'alumno.prueba@penduloformacion.com',
+      requestNumber: ref
+    });
+
+    res.json({
+      success: true,
+      reference: ref,
+      emailSentTo: targetEmail,
+      emailMessageId: emailResult?.messageId || null,
+      whatsappSentTo: waResult.to,
+      whatsappPdfAttached: waResult.pdfAttached,
+      whatsappMessage: waResult.messageSent,
+      configuredAcademyEmails: getAdminNotificationRecipients(),
+      configuredAcademyWhatsapp: getAcademyWhatsappNumber(await getBankConfiguration())
+    });
+  } catch (err) {
+    console.error('Test application dispatch error:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -5784,6 +6014,13 @@ app.put('/api/admin/inscriptions/:id/reject', requireAuth, requireNoTempPassword
       WHERE id = ?
     `, [String(reason).trim(), reqData.id]);
 
+    // Release promotional / capacity seat atomically if occupied
+    try {
+      await releaseSeatsForRequestAtomic(reqData.id, userActor, req.user.id, `Rechazo administrativo: ${String(reason).trim()}`);
+    } catch (relErr) {
+      console.warn('Seat release on reject warning:', relErr.message);
+    }
+
     await query(`
       INSERT INTO inscription_request_history (request_id, user_id, event_type, description, created_at)
       VALUES (?, ?, 'REQUEST_REJECTED', ?, NOW())
@@ -5864,6 +6101,13 @@ app.put('/api/admin/inscriptions/:id/cancel', requireAuth, requireNoTempPassword
           updated_at = NOW()
       WHERE id = ?
     `, [reqData.id]);
+
+    // Release promotional / capacity seat atomically if occupied
+    try {
+      await releaseSeatsForRequestAtomic(reqData.id, userActor, req.user.id, 'Cancelación administrativa de solicitud');
+    } catch (relErr) {
+      console.warn('Seat release on cancel warning:', relErr.message);
+    }
 
     await query(`
       INSERT INTO inscription_request_history (request_id, user_id, event_type, description, created_at)
@@ -6764,6 +7008,15 @@ async function handleApproveEnrollmentAndActivate(req, res) {
       await logInscriptionHistory(reqData.id, req.user.id, 'EMAIL_FAILED', `Alta realizada, pero falló el envío del correo de bienvenida: ${emailError}`);
     }
 
+    // Mark promotional seat confirmed if applicable
+    if (Number(reqData.plaza_promocional_ocupada) === 1 && Number(reqData.plaza_promocional_confirmada) !== 1) {
+      try {
+        await confirmPromotionalReservationAtomic(reqData.id, req.user.email || 'Administración', req.user.id, req.ip || null);
+      } catch (confErr) {
+        console.warn('Promo confirm sync warning:', confErr.message);
+      }
+    }
+
     res.json({
       success: true,
       message: 'Matrícula aprobada y alumno dado de alta correctamente en el campus virtual.',
@@ -7579,8 +7832,8 @@ app.get('/api/academic/groups/:groupId/teacher-evaluations', requireAuth, requir
 // CATÁLOGO COMERCIAL DE CURSOS / ESPECIALIDADES (MODIFICACIÓN 02)
 // ============================================================
 
-// 1. PUBLIC: Get all courses with commercial info for public catalog
-// Priority 1: Matrícula abierta first, then cerrada
+// 1. PUBLIC: Get all courses with commercial & real-time campaign info for public catalog
+// Priority 1: Matrícula abierta first (with active promo on top), then cerrada/completa
 // Priority 2: Manual display order (orden_visualizacion ASC)
 // Priority 3: Stable tie-breaker (codigo ASC)
 app.get('/api/public/courses', async (req, res) => {
@@ -7591,15 +7844,24 @@ app.get('/api/public/courses', async (req, res) => {
         precio_base, moneda, tipo_iva, porcentaje_iva, importe_iva, precio_final,
         estado_precio, tipo_inscripcion, plazas_maximas, plazas_disponibles,
         estado_disponibilidad, fecha_apertura_inscripcion, fecha_cierre_inscripcion, estado_publicacion,
-        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable
+        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable,
+        precio_matricula_habitual, precio_matricula_promocional, promocion_activa, promocion_nombre,
+        plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+        aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa,
+        promocion_fecha_inicio, promocion_fecha_fin, convocatoria_actual, aplazame_habilitado
       FROM especialidades
       WHERE estado_publicacion IN ('PUBLICADO', 'NO_DISPONIBLE')
       ORDER BY 
-        (CASE WHEN estado_disponibilidad = 'ABIERTA' THEN 0 ELSE 1 END) ASC,
+        (CASE WHEN estado_disponibilidad = 'ABIERTA' THEN 0 WHEN estado_disponibilidad = 'COMPLETA' THEN 1 ELSE 2 END) ASC,
+        (CASE WHEN promocion_activa = 1 THEN 0 ELSE 1 END) ASC,
         orden_visualizacion ASC,
         codigo ASC
     `);
-    res.json(rows || []);
+    const enriched = (rows || []).map(r => ({
+      ...r,
+      ...computeCourseCampaignState(r)
+    }));
+    res.json(enriched);
   } catch (error) {
     console.error('Error fetching public courses catalog:', error);
     res.status(500).json({ error: 'Error al consultar el catálogo de cursos.' });
@@ -7615,14 +7877,22 @@ app.get('/api/academic/specialties', async (req, res) => {
         precio_base, moneda, tipo_iva, porcentaje_iva, importe_iva, precio_final,
         estado_precio, tipo_inscripcion, plazas_maximas, plazas_disponibles,
         estado_disponibilidad, fecha_apertura_inscripcion, fecha_cierre_inscripcion, estado_publicacion,
-        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable
+        orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable,
+        precio_matricula_habitual, precio_matricula_promocional, promocion_activa, promocion_nombre,
+        plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+        aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa,
+        promocion_fecha_inicio, promocion_fecha_fin, convocatoria_actual, aplazame_habilitado
       FROM especialidades
       ORDER BY 
         (CASE WHEN estado_disponibilidad = 'ABIERTA' THEN 0 ELSE 1 END) ASC,
         orden_visualizacion ASC,
         codigo ASC
     `);
-    res.json(rows || []);
+    const enriched = (rows || []).map(r => ({
+      ...r,
+      ...computeCourseCampaignState(r)
+    }));
+    res.json(enriched);
   } catch (error) {
     console.error('Error fetching academic specialties:', error);
     res.status(500).json({ error: 'Error al consultar las especialidades.' });
@@ -7640,6 +7910,10 @@ app.get('/api/courses/by-slug/:slug', async (req, res) => {
         estado_precio, tipo_inscripcion, plazas_maximas, plazas_disponibles,
         estado_disponibilidad, fecha_apertura_inscripcion, fecha_cierre_inscripcion, estado_publicacion,
         orden_visualizacion, slug, meta_title, meta_description, alt_text, og_image, indexable,
+        precio_matricula_habitual, precio_matricula_promocional, promocion_activa, promocion_nombre,
+        plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+        aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa,
+        promocion_fecha_inicio, promocion_fecha_fin, convocatoria_actual, aplazame_habilitado,
         actualizado_en, creado_en
       FROM especialidades
       WHERE slug = ? OR id = ? OR codigo = ?
@@ -7650,10 +7924,500 @@ app.get('/api/courses/by-slug/:slug', async (req, res) => {
       return res.status(404).json({ error: 'Curso no encontrado.' });
     }
 
-    res.json({ course: rows[0] });
+    res.json({ course: { ...rows[0], ...computeCourseCampaignState(rows[0]) } });
   } catch (error) {
     console.error('Error fetching course by slug:', error);
     res.status(500).json({ error: 'Error al consultar el curso.' });
+  }
+});
+
+// ============================================================
+// CAMPAÑAS Y PROMOCIONES DE APERTURA (PUBLIC & ADMIN APIs)
+// ============================================================
+
+// PUBLIC: Live campaign config & aggregated real-time promotional seats summary
+app.get('/api/public/campaign-config', async (req, res) => {
+  try {
+    const globalConfig = await getGlobalCampaignConfig();
+    const rows = await query(`
+      SELECT id, codigo, nombre, estado_disponibilidad, promocion_activa, promocion_nombre,
+             precio_matricula_habitual, precio_matricula_promocional,
+             plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+             aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa,
+             promocion_fecha_inicio, promocion_fecha_fin, convocatoria_actual, aplazame_habilitado
+      FROM especialidades
+      WHERE estado_publicacion = 'PUBLICADO'
+    `);
+
+    const states = (rows || []).map(r => ({
+      id: r.id,
+      codigo: r.codigo,
+      nombre: r.nombre,
+      estado_disponibilidad: r.estado_disponibilidad,
+      ...computeCourseCampaignState(r)
+    }));
+
+    const activePromoCourses = states.filter(s => s.promocion_disponible);
+    const totalPromoSeatsAvailable = activePromoCourses.reduce((acc, s) => acc + s.plazas_promocionales_disponibles, 0);
+    const totalPromoSeatsMax = activePromoCourses.reduce((acc, s) => acc + s.plazas_promocionales_max, 0);
+    const totalPromoSeatsReserved = activePromoCourses.reduce((acc, s) => acc + s.plazas_promocionales_reservadas, 0);
+
+    res.json({
+      ...globalConfig,
+      tiene_cursos_en_promocion: activePromoCourses.length > 0,
+      cursos_en_promocion_count: activePromoCourses.length,
+      plazas_promocionales_disponibles_total: totalPromoSeatsAvailable,
+      plazas_promocionales_max_total: totalPromoSeatsMax,
+      plazas_promocionales_reservadas_total: totalPromoSeatsReserved,
+      cursos_destacados: activePromoCourses.map(c => ({
+        id: c.id,
+        codigo: c.codigo,
+        nombre: c.nombre,
+        plazas_promocionales_disponibles: c.plazas_promocionales_disponibles,
+        plazas_promocionales_max: c.plazas_promocionales_max,
+        mensaje_disponibilidad: c.mensaje_disponibilidad
+      }))
+    });
+  } catch (error) {
+    console.error('Error fetching public campaign config:', error);
+    res.status(500).json({ error: 'Error al consultar la configuración de campaña.' });
+  }
+});
+
+// ADMIN: Full Campaigns & Promotions Overview + Real-Time Statistics
+app.get('/api/admin/campaigns/overview', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido a personal de administración.' });
+    }
+
+    const globalConfig = await getGlobalCampaignConfig();
+
+    const courseRows = await query(`
+      SELECT id, codigo, nombre, categoria_id, nivel, precio_final, estado_precio,
+             estado_disponibilidad, estado_publicacion, orden_visualizacion,
+             precio_matricula_habitual, precio_matricula_promocional, promocion_activa, promocion_nombre,
+             plazas_promocionales_max, plazas_promocionales_reservadas, plazas_promocionales_confirmadas,
+             aforo_maximo_real, plazas_ocupadas_total, lista_espera_activa,
+             promocion_fecha_inicio, promocion_fecha_fin, convocatoria_actual, aplazame_habilitado
+      FROM especialidades
+      ORDER BY
+        (CASE WHEN codigo IN ('TMVG0109','TMVG0209','TMVG0309','TMVG0409','TMVG0110') THEN 0 ELSE 1 END) ASC,
+        (CASE WHEN promocion_activa = 1 THEN 0 ELSE 1 END) ASC,
+        codigo ASC
+    `);
+
+    const requestRows = await query(`
+      SELECT id, request_number, course_id, course_code, course_name, edition,
+             first_name, last_name_1, last_name_2, dni_nie, phone, email,
+             academic_level, academic_degree,
+             es_promocion_apertura, promocion_nombre_snapshot,
+             precio_matricula_habitual_snapshot, descuento_matricula_snapshot, precio_matricula_aplicado,
+             plaza_promocional_ocupada, plaza_promocional_confirmada, plaza_aforo_ocupada,
+             es_lista_espera, financiacion_aplazame_solicitada,
+             plaza_liberada_en, plaza_liberada_por,
+             estado_solicitud, estado_matricula, status, created_at
+      FROM inscription_requests
+      ORDER BY created_at DESC
+      LIMIT 300
+    `);
+
+    // Aggregate per-course request breakdown
+    const reqByCourse = new Map();
+    for (const r of requestRows || []) {
+      const key = (r.course_id || r.course_code || '').toLowerCase();
+      if (!reqByCourse.has(key)) {
+        reqByCourse.set(key, { total: 0, pendientes: 0, rechazadas: 0, waitlist: 0 });
+      }
+      const bucket = reqByCourse.get(key);
+      bucket.total++;
+      if (['NUEVA', 'EN_REVISION', 'PENDIENTE_DOCUMENTACION'].includes(r.estado_solicitud) && Number(r.es_lista_espera) !== 1) {
+        bucket.pendientes++;
+      }
+      if (r.estado_solicitud === 'RECHAZADA' || r.estado_solicitud === 'CANCELADA') {
+        bucket.rechazadas++;
+      }
+      if (Number(r.es_lista_espera) === 1 && !['RECHAZADA', 'CANCELADA'].includes(r.estado_solicitud)) {
+        bucket.waitlist++;
+      }
+    }
+
+    const courses = (courseRows || []).map(c => {
+      const state = computeCourseCampaignState(c);
+      const stats = reqByCourse.get((c.id || '').toLowerCase()) || reqByCourse.get((c.codigo || '').toLowerCase()) || { total: 0, pendientes: 0, rechazadas: 0, waitlist: 0 };
+      return {
+        ...c,
+        ...state,
+        es_grado_c: ['TMVG0109', 'TMVG0209', 'TMVG0309', 'TMVG0409', 'TMVG0110'].includes(String(c.codigo || '').toUpperCase()),
+        solicitudes_total: stats.total,
+        solicitudes_pendientes: stats.pendientes,
+        solicitudes_rechazadas: stats.rechazadas,
+        lista_espera_count: stats.waitlist
+      };
+    });
+
+    const allReqs = requestRows || [];
+    const totalSolicitudes = allReqs.length;
+    const promoReservadas = courses.reduce((acc, c) => acc + c.plazas_promocionales_reservadas, 0);
+    const promoConfirmadas = courses.reduce((acc, c) => acc + c.plazas_promocionales_confirmadas, 0);
+    const openPromoCourses = courses.filter(c => c.promocion_activa || c.plazas_promocionales_reservadas > 0);
+    const plazasPromoDisponiblesTotal = openPromoCourses.reduce((acc, c) => acc + c.plazas_promocionales_disponibles, 0);
+    const plazasPromoMaxTotal = openPromoCourses.reduce((acc, c) => acc + c.plazas_promocionales_max, 0);
+    const pendientesContacto = allReqs.filter(
+      r => ['NUEVA', 'EN_REVISION', 'PENDIENTE_DOCUMENTACION'].includes(r.estado_solicitud) && Number(r.es_lista_espera) !== 1
+    ).length;
+    const rechazadas = allReqs.filter(r => r.estado_solicitud === 'RECHAZADA' || r.estado_solicitud === 'CANCELADA').length;
+    const cursosPromocionAgotada = courses.filter(c => c.promocion_agotada).length;
+    const totalListaEspera = allReqs.filter(
+      r => Number(r.es_lista_espera) === 1 && !['RECHAZADA', 'CANCELADA'].includes(r.estado_solicitud)
+    ).length;
+    const totalAforoMax = courses.filter(c => c.estado_disponibilidad === 'ABIERTA' || c.estado_disponibilidad === 'COMPLETA').reduce((acc, c) => acc + c.aforo_maximo_real, 0);
+    const totalAforoOcupado = courses.filter(c => c.estado_disponibilidad === 'ABIERTA' || c.estado_disponibilidad === 'COMPLETA').reduce((acc, c) => acc + c.plazas_ocupadas_total, 0);
+    const porcentajeOcupacionGlobal = totalAforoMax > 0 ? Math.round((totalAforoOcupado / totalAforoMax) * 100) : 0;
+
+    res.json({
+      globalConfig,
+      stats: {
+        total_solicitudes: totalSolicitudes,
+        matriculas_promocionales_reservadas: promoReservadas,
+        matriculas_confirmadas: promoConfirmadas,
+        plazas_promocionales_disponibles_total: plazasPromoDisponiblesTotal,
+        plazas_promocionales_max_total: plazasPromoMaxTotal,
+        solicitudes_pendientes_contacto: pendientesContacto,
+        solicitudes_rechazadas: rechazadas,
+        cursos_promocion_agotada: cursosPromocionAgotada,
+        total_lista_espera: totalListaEspera,
+        porcentaje_ocupacion: porcentajeOcupacionGlobal
+      },
+      courses,
+      requests: allReqs
+    });
+  } catch (error) {
+    console.error('Error fetching admin campaigns overview:', error);
+    res.status(500).json({ error: 'Error al consultar el panel de campañas y promociones.' });
+  }
+});
+
+// ADMIN: Update global campaign banner texts, dates & switch
+app.put('/api/admin/campaigns/global-config', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido a personal de administración.' });
+    }
+
+    const {
+      campana_activa,
+      campana_barra_superior,
+      campana_etiqueta,
+      campana_subtitulo,
+      campana_titulo,
+      campana_texto_precio,
+      campana_texto_urgencia,
+      campana_descripcion,
+      campana_texto_boton,
+      campana_condiciones,
+      campana_fecha_inicio,
+      campana_fecha_fin
+    } = req.body || {};
+
+    const actor = req.user.email || req.user.nombre || 'Administración';
+
+    await query(
+      `UPDATE configuracion_bancaria
+       SET campana_activa = ?,
+           campana_barra_superior = ?,
+           campana_etiqueta = ?,
+           campana_subtitulo = ?,
+           campana_titulo = ?,
+           campana_texto_precio = ?,
+           campana_texto_urgencia = ?,
+           campana_descripcion = ?,
+           campana_texto_boton = ?,
+           campana_condiciones = ?,
+           campana_fecha_inicio = ?,
+           campana_fecha_fin = ?,
+           campana_actualizado_por = ?,
+           campana_actualizado_en = NOW()
+       WHERE id = 1`,
+      [
+        campana_activa ? 1 : 0,
+        String(campana_barra_superior || DEFAULT_CAMPAIGN_CONFIG.campana_barra_superior).trim(),
+        String(campana_etiqueta || DEFAULT_CAMPAIGN_CONFIG.campana_etiqueta).trim(),
+        String(campana_subtitulo || DEFAULT_CAMPAIGN_CONFIG.campana_subtitulo).trim(),
+        String(campana_titulo || DEFAULT_CAMPAIGN_CONFIG.campana_titulo).trim(),
+        String(campana_texto_precio || DEFAULT_CAMPAIGN_CONFIG.campana_texto_precio).trim(),
+        String(campana_texto_urgencia || DEFAULT_CAMPAIGN_CONFIG.campana_texto_urgencia).trim(),
+        String(campana_descripcion || DEFAULT_CAMPAIGN_CONFIG.campana_descripcion).trim(),
+        String(campana_texto_boton || DEFAULT_CAMPAIGN_CONFIG.campana_texto_boton).trim(),
+        String(campana_condiciones || DEFAULT_CAMPAIGN_CONFIG.campana_condiciones).trim(),
+        campana_fecha_inicio || null,
+        campana_fecha_fin || null,
+        actor
+      ]
+    );
+
+    await query(
+      `INSERT INTO auditoria (actor_id, accion_administrativa, recurso, recurso_id, diff_cambios, ip, creado_en)
+       VALUES (?, 'UPDATE_CAMPAIGN_GLOBAL_CONFIG', 'configuracion_bancaria', '1', ?, ?, NOW())`,
+      [req.user.id, JSON.stringify({ campana_activa: Boolean(campana_activa), campana_titulo }), req.ip || null]
+    );
+
+    const updated = await getGlobalCampaignConfig();
+    res.json({ success: true, globalConfig: updated, message: 'Configuración global de campaña guardada.' });
+  } catch (error) {
+    console.error('Update global campaign config error:', error);
+    res.status(500).json({ error: 'Error al guardar la configuración global de la campaña.' });
+  }
+});
+
+// ADMIN: Update individual course campaign & capacity config
+app.put('/api/admin/campaigns/course/:id', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido a personal de administración.' });
+    }
+
+    const courseId = req.params.id;
+    const existing = await query(`SELECT * FROM especialidades WHERE id = ? OR codigo = ? LIMIT 1`, [courseId, courseId]);
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'Curso no encontrado.' });
+    }
+    const c = existing[0];
+
+    const precioHabitual = Math.max(0, Number(req.body.precio_matricula_habitual ?? c.precio_matricula_habitual ?? 250));
+    const precioPromo = Math.max(0, Number(req.body.precio_matricula_promocional ?? c.precio_matricula_promocional ?? 0));
+    const promoMax = Math.max(0, parseInt(req.body.plazas_promocionales_max ?? c.plazas_promocionales_max ?? 15, 10));
+    const aforoMax = Math.max(promoMax, parseInt(req.body.aforo_maximo_real ?? c.aforo_maximo_real ?? 25, 10));
+    const promoActiva = req.body.promocion_activa !== undefined ? (req.body.promocion_activa ? 1 : 0) : Number(c.promocion_activa);
+    const estadoDisp = req.body.estado_disponibilidad || c.estado_disponibilidad;
+    const listaEspera = req.body.lista_espera_activa !== undefined ? (req.body.lista_espera_activa ? 1 : 0) : Number(c.lista_espera_activa);
+    const fechaInicio = req.body.promocion_fecha_inicio !== undefined ? (req.body.promocion_fecha_inicio || null) : c.promocion_fecha_inicio;
+    const fechaFin = req.body.promocion_fecha_fin !== undefined ? (req.body.promocion_fecha_fin || null) : c.promocion_fecha_fin;
+    const convocatoria = req.body.convocatoria_actual !== undefined ? String(req.body.convocatoria_actual).trim() : c.convocatoria_actual;
+    const aplazame = req.body.aplazame_habilitado !== undefined ? (req.body.aplazame_habilitado ? 1 : 0) : Number(c.aplazame_habilitado || 0);
+    const promoNombre = req.body.promocion_nombre !== undefined ? String(req.body.promocion_nombre).trim() : c.promocion_nombre;
+
+    const ocupadas = Number(c.plazas_ocupadas_total || 0);
+    const nextDisponibles = Math.max(0, aforoMax - ocupadas);
+    const actor = req.user.email || req.user.nombre || 'Administración';
+
+    await query(
+      `UPDATE especialidades
+       SET precio_matricula_habitual = ?,
+           precio_matricula_promocional = ?,
+           promocion_activa = ?,
+           promocion_nombre = ?,
+           plazas_promocionales_max = ?,
+           aforo_maximo_real = ?,
+           plazas_maximas = ?,
+           plazas_disponibles = ?,
+           estado_disponibilidad = ?,
+           lista_espera_activa = ?,
+           promocion_fecha_inicio = ?,
+           promocion_fecha_fin = ?,
+           convocatoria_actual = ?,
+           aplazame_habilitado = ?,
+           modificado_por_admin = ?,
+           actualizado_en = NOW()
+       WHERE id = ?`,
+      [
+        precioHabitual,
+        precioPromo,
+        promoActiva,
+        promoNombre,
+        promoMax,
+        aforoMax,
+        aforoMax,
+        nextDisponibles,
+        estadoDisp,
+        listaEspera,
+        fechaInicio,
+        fechaFin,
+        convocatoria || 'Convocatoria 2026',
+        aplazame,
+        actor,
+        c.id
+      ]
+    );
+
+    await query(
+      `INSERT INTO auditoria (actor_id, accion_administrativa, recurso, recurso_id, diff_cambios, ip, creado_en)
+       VALUES (?, 'UPDATE_COURSE_CAMPAIGN', 'especialidades', ?, ?, ?, NOW())`,
+      [
+        req.user.id,
+        c.id,
+        JSON.stringify({
+          codigo: c.codigo,
+          promocion_activa: Boolean(promoActiva),
+          precio_matricula_habitual: precioHabitual,
+          precio_matricula_promocional: precioPromo,
+          plazas_promocionales_max: promoMax,
+          aforo_maximo_real: aforoMax,
+          estado_disponibilidad: estadoDisp
+        }),
+        req.ip || null
+      ]
+    );
+
+    const [updated] = await query(`SELECT * FROM especialidades WHERE id = ? LIMIT 1`, [c.id]);
+    res.json({ success: true, course: { ...updated, ...computeCourseCampaignState(updated) } });
+  } catch (error) {
+    console.error('Update course campaign error:', error);
+    res.status(500).json({ error: 'Error al actualizar la campaña del curso.' });
+  }
+});
+
+// ADMIN: Bulk activate opening campaign on all selected courses simultaneously
+app.post('/api/admin/campaigns/bulk-activate', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido a personal de administración.' });
+    }
+
+    const {
+      courseIds = [],
+      precio_matricula_habitual = 250,
+      precio_matricula_promocional = 0,
+      plazas_promocionales_max = 15,
+      aforo_maximo_real = 25,
+      promocion_fecha_inicio = null,
+      promocion_fecha_fin = null,
+      open_enrollment = true
+    } = req.body || {};
+
+    if (!Array.isArray(courseIds) || courseIds.length === 0) {
+      return res.status(400).json({ error: 'Debe seleccionar al menos un curso para activar la campaña.' });
+    }
+
+    const pHab = Math.max(0, Number(precio_matricula_habitual));
+    const pPro = Math.max(0, Number(precio_matricula_promocional));
+    const pMax = Math.max(1, parseInt(plazas_promocionales_max, 10) || 15);
+    const aMax = Math.max(pMax, parseInt(aforo_maximo_real, 10) || 25);
+    const actor = req.user.email || req.user.nombre || 'Administración';
+
+    const placeholders = courseIds.map(() => '?').join(',');
+    await query(
+      `UPDATE especialidades
+       SET promocion_activa = 1,
+           precio_matricula_habitual = ?,
+           precio_matricula_promocional = ?,
+           plazas_promocionales_max = ?,
+           aforo_maximo_real = GREATEST(?, plazas_ocupadas_total),
+           plazas_maximas = GREATEST(?, plazas_ocupadas_total),
+           plazas_disponibles = GREATEST(0, GREATEST(?, plazas_ocupadas_total) - plazas_ocupadas_total),
+           estado_disponibilidad = IF(? = 1 AND plazas_ocupadas_total < GREATEST(?, plazas_ocupadas_total), 'ABIERTA', estado_disponibilidad),
+           promocion_fecha_inicio = ?,
+           promocion_fecha_fin = ?,
+           modificado_por_admin = ?,
+           actualizado_en = NOW()
+       WHERE id IN (${placeholders}) OR codigo IN (${placeholders})`,
+      [
+        pHab,
+        pPro,
+        pMax,
+        aMax,
+        aMax,
+        aMax,
+        open_enrollment ? 1 : 0,
+        aMax,
+        promocion_fecha_inicio || null,
+        promocion_fecha_fin || null,
+        actor,
+        ...courseIds,
+        ...courseIds
+      ]
+    );
+
+    await query(
+      `INSERT INTO auditoria (actor_id, accion_administrativa, recurso, recurso_id, diff_cambios, ip, creado_en)
+       VALUES (?, 'BULK_ACTIVATE_OPENING_CAMPAIGN', 'especialidades', 'BULK', ?, ?, NOW())`,
+      [
+        req.user.id,
+        JSON.stringify({ courseIds, pHab, pPro, pMax, aMax, open_enrollment }),
+        req.ip || null
+      ]
+    );
+
+    res.json({
+      success: true,
+      updatedCount: courseIds.length,
+      message: `Campaña de apertura activada simultáneamente en ${courseIds.length} cursos.`
+    });
+  } catch (error) {
+    console.error('Bulk activate campaign error:', error);
+    res.status(500).json({ error: 'Error al activar la campaña masivamente.' });
+  }
+});
+
+// ADMIN: Confirm a promotional reservation
+app.post('/api/admin/campaigns/requests/:id/confirm', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido.' });
+    }
+    const actor = req.user.email || req.user.nombre || 'Administración';
+    const result = await confirmPromotionalReservationAtomic(req.params.id, actor, req.user.id, req.ip || null);
+    res.json({ ...result, message: 'Reserva promocional confirmada correctamente.' });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'Error al confirmar la reserva.' });
+  }
+});
+
+// ADMIN: Release seat (cancels reservation & returns promotional/capacity seat atomically)
+app.post('/api/admin/campaigns/requests/:id/release', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido.' });
+    }
+    const actor = req.user.email || req.user.nombre || 'Administración';
+    const reason = req.body?.reason || 'Plaza liberada manualmente desde Campañas y Promociones';
+    const cancelRequest = req.body?.cancelRequest !== false;
+
+    const releaseRes = await releaseSeatsForRequestAtomic(req.params.id, actor, req.user.id, reason);
+
+    if (cancelRequest) {
+      await query(
+        `UPDATE inscription_requests
+         SET estado_solicitud = 'CANCELADA',
+             status = 'Cerrada',
+             estado_matricula = 'CANCELADA',
+             closed_at = NOW(),
+             updated_at = NOW()
+         WHERE id = ?`,
+        [releaseRes.requestId]
+      );
+    }
+
+    await query(
+      `INSERT INTO auditoria (actor_id, accion_administrativa, recurso, recurso_id, diff_cambios, ip, creado_en)
+       VALUES (?, 'RELEASE_PROMO_SEAT', 'inscription_requests', ?, ?, ?, NOW())`,
+      [req.user.id, String(releaseRes.requestId), JSON.stringify({ reason, releasedPromo: releaseRes.releasedPromo, releasedAforo: releaseRes.releasedAforo }), req.ip || null]
+    );
+
+    res.json({ success: true, ...releaseRes, message: 'Plaza liberada y contador actualizado correctamente.' });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'Error al liberar la plaza.' });
+  }
+});
+
+// ADMIN: Promote waitlisted applicant to active seat
+app.post('/api/admin/campaigns/requests/:id/promote-waitlist', requireAuth, requireNoTempPassword, async (req, res) => {
+  try {
+    const userRoles = req.user.roles || [];
+    if (!userRoles.some(r => ['ADMINISTRADOR', 'ADMIN', 'SECRETARIA', 'DIRECCION'].includes(r))) {
+      return res.status(403).json({ error: 'Acceso restringido.' });
+    }
+    const actor = req.user.email || req.user.nombre || 'Administración';
+    const result = await promoteWaitlistRequestAtomic(req.params.id, actor, req.user.id, req.ip || null);
+    res.json({ ...result, message: 'Aspirante promovido desde lista de espera a plaza activa.' });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'Error al promover de la lista de espera.' });
   }
 });
 
@@ -8249,4 +9013,7 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`🚀 Campus Server running on port ${PORT} with real Hostinger MySQL integration!`);
+  ensureOpeningCampaignMigration021().catch((err) => {
+    console.warn('[STARTUP MIGRATION 021 WARN]:', err.message);
+  });
 });

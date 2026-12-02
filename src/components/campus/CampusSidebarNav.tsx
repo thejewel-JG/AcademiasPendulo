@@ -75,6 +75,7 @@ export const CampusSidebarNav: React.FC = () => {
   // Admin Nav Items
   const adminNavItems = [
     { view: 'admin-panel' as CampusView, label: 'Panel Global Admin', icon: Shield },
+    { view: 'admin-campanas' as CampusView, label: 'Campañas y promociones', icon: ClipboardList, badge: 'Apertura 0€', highlight: true },
     { view: 'admin-catalogo' as CampusView, label: 'Gestión Cursos y Precios', icon: DollarSign, badge: '33 Cursos', highlight: true },
     { view: 'admin-whatsapp' as CampusView, label: 'Configuración → WhatsApp', icon: MessageSquare, badge: 'WhatsApp', highlight: true },
     { view: 'admin-solicitudes' as CampusView, label: 'Solicitudes y Leads', icon: FileText },

@@ -25,6 +25,7 @@ import { useCampus } from '../context/CampusContext';
 import { formatCoursePrice, getAvailabilityInfo } from '../services/courseService';
 import { useWhatsappConfig } from '../utils/whatsappUtils';
 import { WhatsappCourseButton } from './WhatsappCourseButton';
+import { PromoSeatCounterBadge } from './OpeningCampaignBanner';
 
 interface CourseDetailModalProps {
   course: Course | null;
@@ -199,9 +200,32 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
               </div>
             </div>
 
+            {/* AVISO PROMOCIONAL DE APERTURA Y CONTADOR REAL DE PLAZAS EN FICHA */}
+            {(course.promocion_disponible || course.promocion_agotada || course.aforo_completo) && (
+              <div className="bg-white rounded-2xl p-1 text-gray-900">
+                <PromoSeatCounterBadge course={course} />
+              </div>
+            )}
+
             {/* BOTÓN SEGÚN TIPO DE INSCRIPCIÓN (SECCIÓN 5) */}
             <div className="pt-2">
-              {!avail.isOpen ? (
+              {course.aforo_completo && course.lista_espera_activa ? (
+                <div className="space-y-2.5">
+                  <button
+                    onClick={() => {
+                      onClose();
+                      if (onOpenInscription) onOpenInscription(course);
+                    }}
+                    className="w-full py-4 px-6 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm sm:text-base font-black flex items-center justify-center gap-2.5 transition-all shadow-lg cursor-pointer"
+                  >
+                    <Clock className="w-5 h-5" />
+                    <span>Apuntarme a la Lista de Espera</span>
+                  </button>
+                  <p className="text-[11px] text-amber-300 text-center">
+                    Aforo completo actualmente. Regístrate en la lista de espera y te avisaremos si se libera una plaza.
+                  </p>
+                </div>
+              ) : !avail.isOpen ? (
                 <div className="space-y-2">
                   <WhatsappCourseButton
                     id={`modal-btn-solicitar-info-${course.id}`}
@@ -217,6 +241,36 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                   />
                   <p className="text-[11px] text-zinc-400 text-center">
                     Matrícula cerrada actualmente. Consulta por WhatsApp próximas fechas, precios y reserva prioritaria.
+                  </p>
+                </div>
+              ) : course.promocion_disponible ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      onClick={() => {
+                        onClose();
+                        if (onOpenInscription) onOpenInscription(course);
+                      }}
+                      className="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-[#DC2626] to-[#B91C1C] hover:from-red-500 hover:to-red-700 text-white text-sm sm:text-base font-black flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-red-950/40 cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
+                    >
+                      <Sparkles className="w-5 h-5 text-amber-300" />
+                      <span>Reservar matrícula gratis (Antes {(course.precio_matricula_habitual ?? 250).toFixed(0)} € — Ahora {(course.precio_matricula_promocional ?? 0).toFixed(0)} €)</span>
+                    </button>
+                    <WhatsappCourseButton
+                      id={`modal-secondary-whatsapp-${course.id}`}
+                      course={course}
+                      whatsappConfig={whatsappConfig}
+                      onFallbackClick={() => {
+                        const formEl = document.getElementById('modal-reserve-form');
+                        if (formEl) formEl.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      label="Hablar por WhatsApp"
+                      iconClassName="w-4 h-4 shrink-0 text-[#25D366]"
+                      className="py-4 px-5 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border border-white/15 transition-all cursor-pointer shrink-0"
+                    />
+                  </div>
+                  <p className="text-[11px] text-zinc-300 text-center">
+                    * La gratuidad aplica exclusivamente al importe de la matrícula (0 €), no al precio total de la formación. Nuestro equipo contactará contigo para comprobar los requisitos de acceso y formalizar la matrícula.
                   </p>
                 </div>
               ) : course.tipo_inscripcion === 'COMPRA_DIRECTA' ? (

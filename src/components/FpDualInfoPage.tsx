@@ -42,6 +42,7 @@ import { useWhatsappConfig, buildWhatsappUrl } from '../utils/whatsappUtils';
 import { WhatsappCourseButton } from './WhatsappCourseButton';
 import { CourseInfoRequestModal } from './CourseInfoRequestModal';
 import { Footer } from './Footer';
+import { PromoSeatCounterBadge } from './OpeningCampaignBanner';
 
 export const AUTHORIZED_GRADO_C_CODES = [
   'TMVG0109',
@@ -1412,6 +1413,11 @@ export const FpDualInfoPage: React.FC<FpDualInfoPageProps> = ({
                           {course.shortDescription}
                         </p>
 
+                        {/* Real-Time Promotional Seat Counter */}
+                        {(course.promocion_disponible || course.promocion_agotada || course.aforo_completo) && (
+                          <PromoSeatCounterBadge course={course} compact />
+                        )}
+
                         {/* Meta Strip */}
                         <div className="grid grid-cols-2 gap-2 text-[11px] bg-gray-50 p-2.5 rounded-xl border border-gray-200/80">
                           <div className="flex items-center gap-1.5 text-gray-700 font-semibold">
@@ -1459,14 +1465,25 @@ export const FpDualInfoPage: React.FC<FpDualInfoPageProps> = ({
                         <span>Ficha y temario</span>
                       </button>
 
-                      {avail.isOpen ? (
+                      {course.aforo_completo && course.lista_espera_activa ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenInscription(course)}
+                          className="w-1/2 py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer min-h-[42px]"
+                        >
+                          <span>Lista de espera</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      ) : avail.isOpen ? (
                         <button
                           type="button"
                           onClick={() => onOpenInscription(course)}
                           className="w-1/2 py-2.5 px-3 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer min-h-[42px]"
                         >
                           <span>
-                            {course.tipo_inscripcion === 'COMPRA_DIRECTA'
+                            {course.promocion_disponible
+                              ? 'Reservar matrícula gratis'
+                              : course.tipo_inscripcion === 'COMPRA_DIRECTA'
                               ? 'Matricularme'
                               : 'Reservar matrícula'}
                           </span>

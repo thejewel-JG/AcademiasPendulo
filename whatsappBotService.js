@@ -1,7 +1,8 @@
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
-  fetchLatestBaileysVersion
+  fetchLatestBaileysVersion,
+  jidNormalizedUser
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
@@ -334,6 +335,14 @@ export async function startWhatsappBot() {
         await handleIncomingMessage(msg);
       }
     });
+
+    sock.ev.on('messages.update', (updates) => {
+      for (const u of updates) {
+        if (u?.key?.id && sentBotMessageIds.has(u.key.id)) {
+          console.log(`[WHATSAPP DELIVERY UPDATE] id=${u.key.id} remoteJid=${u.key.remoteJid} status=${u.update?.status}`);
+        }
+      }
+    });
   } catch (err) {
     botStatus = 'DISCONNECTED';
     lastError = err.message || 'Error al iniciar el servicio de WhatsApp.';
@@ -400,6 +409,101 @@ export async function sendTestAutoReplyMessage(targetDigits, courseTitleOrCode) 
     to: cleanDigits,
     courseName: lastAutoReply.courseName,
     messageSent: replyText
+  };
+}
+
+export async function sendApplicationWhatsappNotice({
+  targetPhone,
+  studentFullName,
+  courseName,
+  pdfUrl,
+  pdfPath,
+  pdfFileName,
+  phone,
+  email,
+  requestNumber
+}) {
+  if (!sock || botStatus !== 'CONNECTED') {
+    throw new Error('WhatsApp no está conectado en este momento.');
+  }
+
+  let cleanDigits = String(targetPhone || '').replace(/\D+/g, '');
+  if (cleanDigits.length === 9 && /^[6789]\d{8}$/.test(cleanDigits)) {
+    cleanDigits = '34' + cleanDigits;
+  }
+  if (!cleanDigits || cleanDigits.length < 10) {
+    throw new Error('Número de WhatsApp de destino inválido.');
+  }
+
+  const isSelfSend = Boolean(connectedPhone && cleanDigits === connectedPhone);
+  let jid = `${cleanDigits}@s.whatsapp.net`;
+  let resolvedInfo = null;
+
+  try {
+    if (isSelfSend && sock.user?.id) {
+      // For self-chat, use normalized own PN JID (verified working on Android)
+      jid = jidNormalizedUser(sock.user.id);
+      resolvedInfo = { selfChat: true, ownId: sock.user?.id, chosenJid: jid };
+    } else {
+      const checkRes = await sock.onWhatsApp(cleanDigits);
+      if (Array.isArray(checkRes) && checkRes[0]) {
+        resolvedInfo = checkRes[0];
+        if (!checkRes[0].exists) {
+          throw new Error(`El número +${cleanDigits} no aparece registrado en WhatsApp.`);
+        }
+        if (checkRes[0].jid) {
+          jid = checkRes[0].jid;
+        }
+      }
+    }
+  } catch (lookupErr) {
+    console.warn('[WHATSAPP JID LOOKUP WARN]:', lookupErr.message);
+    if (/no aparece registrado/i.test(lookupErr.message)) {
+      throw lookupErr;
+    }
+  }
+
+  const cleanStudentPhone = String(phone || '').trim();
+  const phoneInline = cleanStudentPhone ? ` (Tel.: *${cleanStudentPhone}*)` : '';
+  const messageLines = [
+    `Alumno *${studentFullName}*${phoneInline} solicita información sobre *${courseName}*.`,
+    `Puedes descargar sus datos en: ${pdfUrl}`,
+    '',
+    cleanStudentPhone ? `• *Teléfono:* ${cleanStudentPhone}` : null,
+    email ? `• *Email:* ${email}` : null,
+    requestNumber ? `• *Ref.:* ${requestNumber}` : null
+  ].filter(line => line !== null);
+
+  const captionText = messageLines.join('\n');
+
+  let sent;
+  if (pdfPath && fs.existsSync(pdfPath)) {
+    const pdfBuffer = fs.readFileSync(pdfPath);
+    sent = await sock.sendMessage(jid, {
+      document: pdfBuffer,
+      mimetype: 'application/pdf',
+      fileName: pdfFileName || path.basename(pdfPath),
+      caption: captionText
+    });
+  } else {
+    sent = await sock.sendMessage(jid, { text: captionText });
+  }
+
+  if (sent?.key?.id) {
+    sentBotMessageIds.add(sent.key.id);
+  }
+
+  console.log(`[WHATSAPP APPLICATION NOTICE SENT] From: +${connectedPhone} -> To: +${cleanDigits} (jid=${jid}, isSelfSend=${isSelfSend}) | Student: ${studentFullName} | PDF: ${Boolean(pdfPath && fs.existsSync(pdfPath))} | msgId=${sent?.key?.id}`);
+  return {
+    success: true,
+    from: connectedPhone,
+    to: cleanDigits,
+    jid,
+    isSelfSend,
+    resolvedInfo,
+    pdfAttached: Boolean(pdfPath && fs.existsSync(pdfPath)),
+    messageSent: captionText,
+    messageId: sent?.key?.id || null
   };
 }
 

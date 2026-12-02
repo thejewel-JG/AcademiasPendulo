@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CheckCircle2, X, Download } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
+import { OpeningCampaignBanner } from './components/OpeningCampaignBanner';
 import { CredibilitySection } from './components/CredibilitySection';
 import { FpDualHomepageSection } from './components/FpDualHomepageSection';
 import { FpDualInfoPage } from './components/FpDualInfoPage';
@@ -40,6 +41,7 @@ import { CampusAdminPanel } from './components/campus/CampusAdminPanel';
 import { CampusAdminRequests } from './components/campus/CampusAdminRequests';
 import { CampusCommercialCatalog } from './components/campus/CampusCommercialCatalog';
 import { CampusWhatsappConfigPanel } from './components/campus/CampusWhatsappConfigPanel';
+import { CampusCampaignsAdminPanel } from './components/campus/CampusCampaignsAdminPanel';
 import { CampusUserManagement } from './components/campus/CampusUserManagement';
 import { CampusAdminInbox } from './components/campus/CampusAdminInbox';
 import { CampusForcedPasswordChangeModal } from './components/campus/CampusForcedPasswordChangeModal';
@@ -60,6 +62,7 @@ function MainAppContent() {
   const [inscriptionCourseTitle, setInscriptionCourseTitle] = useState<string>('');
   const [inscriptionCourseId, setInscriptionCourseId] = useState<string>('');
   const [successInscriptionAlert, setSuccessInscriptionAlert] = useState<{ requestNumber: string; courseName: string } | null>(null);
+  const [campaignRefreshKey, setCampaignRefreshKey] = useState<number>(0);
   const [isFpDualPage, setIsFpDualPage] = useState<boolean>(
     () => window.location.pathname.replace(/\/$/, '') === '/formacion-profesional-dual'
   );
@@ -228,6 +231,7 @@ function MainAppContent() {
           {currentView === 'profesor-asistencia' && <CampusProfesorAsistencia />}
           {currentView === 'profesor-alumnos' && <CampusProfesorAlumnos />}
           {currentView === 'admin-panel' && <CampusAdminPanel />}
+          {currentView === 'admin-campanas' && <CampusCampaignsAdminPanel />}
           {currentView === 'admin-catalogo' && (
             <div className="p-4 sm:p-8 max-w-7xl mx-auto">
               <CampusCommercialCatalog />
@@ -284,6 +288,15 @@ function MainAppContent() {
               onOpenWorkWithUs={() => setIsWorkWithUsOpen(true)}
             />
 
+            {/* 1.5. Opening Campaign Banner (Matrícula Gratis 0 € · 15 Plazas) */}
+            <OpeningCampaignBanner
+              refreshTrigger={campaignRefreshKey}
+              onReserveClick={() => {
+                const el = document.getElementById('especialidades');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+
             {/* 2. Credibility Counters & Official Certifications */}
             <CredibilitySection />
 
@@ -292,6 +305,7 @@ function MainAppContent() {
 
             {/* 3. Grid of Specialties & Accordion Courses */}
             <SpecialtiesGrid
+              refreshTrigger={campaignRefreshKey}
               onSelectCourse={handleOpenCourse}
               onOpenConsultation={() => setIsConsultationOpen(true)}
               onOpenInscription={(course) => {
@@ -375,6 +389,7 @@ function MainAppContent() {
           preselectedCourseId={inscriptionCourseId}
           onSuccess={(reqNum, cName) => {
             setSuccessInscriptionAlert({ requestNumber: reqNum, courseName: cName });
+            setCampaignRefreshKey((k) => k + 1);
           }}
         />
       )}

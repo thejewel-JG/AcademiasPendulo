@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CENTER_INFO, CATEGORIES, COURSES } from '../data/coursesData';
 import { Course } from '../types';
+import { OpeningCampaignTopBar } from './OpeningCampaignBanner';
 
 interface NavbarProps {
   onOpenCampus: () => void;
@@ -61,6 +62,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
     <header className="fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300">
+      {/* Promotional Top Bar (Live from DB Campaign Config) */}
+      <OpeningCampaignTopBar />
+
       {/* Top Bar - Sleek Dark Black/Zinc with Subtle Red Accent Accent Line */}
       <div className="bg-gray-950 text-white text-xs py-1.5 sm:py-2 px-3 sm:px-8 border-b border-gray-800/80 shadow-xs">
         <div className="max-w-[1440px] mx-auto flex justify-between items-center gap-2">

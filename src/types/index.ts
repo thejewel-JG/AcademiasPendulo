@@ -27,6 +27,60 @@ export interface CourseCommercialConfig {
   alt_text?: string;
   og_image?: string;
   indexable?: number | boolean;
+  // Opening Campaign & Seat Control (Migration 021)
+  precio_matricula_habitual?: number;
+  precio_matricula_promocional?: number;
+  promocion_activa?: boolean;
+  promocion_nombre?: string;
+  plazas_promocionales_max?: number;
+  plazas_promocionales_reservadas?: number;
+  plazas_promocionales_confirmadas?: number;
+  plazas_promocionales_disponibles?: number;
+  aforo_maximo_real?: number;
+  plazas_ocupadas_total?: number;
+  plazas_aforo_disponibles?: number;
+  lista_espera_activa?: boolean;
+  promocion_fecha_inicio?: string | null;
+  promocion_fecha_fin?: string | null;
+  convocatoria_actual?: string;
+  aplazame_habilitado?: boolean;
+  promocion_disponible?: boolean;
+  promocion_agotada?: boolean;
+  aforo_completo?: boolean;
+  precio_matricula_vigente?: number;
+  ahorro_matricula?: number;
+  porcentaje_ocupacion_promo?: number;
+  porcentaje_ocupacion_aforo?: number;
+  mensaje_disponibilidad?: string;
+}
+
+export interface CampaignGlobalConfig {
+  campana_activa: boolean;
+  campana_vigente: boolean;
+  campana_barra_superior: string;
+  campana_etiqueta: string;
+  campana_subtitulo: string;
+  campana_titulo: string;
+  campana_texto_precio: string;
+  campana_texto_urgencia: string;
+  campana_descripcion: string;
+  campana_texto_boton: string;
+  campana_condiciones: string;
+  campana_fecha_inicio?: string | null;
+  campana_fecha_fin?: string | null;
+  tiene_cursos_en_promocion?: boolean;
+  cursos_en_promocion_count?: number;
+  plazas_promocionales_disponibles_total?: number;
+  plazas_promocionales_max_total?: number;
+  plazas_promocionales_reservadas_total?: number;
+  cursos_destacados?: Array<{
+    id: string;
+    codigo: string;
+    nombre: string;
+    plazas_promocionales_disponibles: number;
+    plazas_promocionales_max: number;
+    mensaje_disponibilidad: string;
+  }>;
 }
 
 export interface Course extends CourseCommercialConfig {

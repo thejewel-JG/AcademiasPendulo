@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { COURSES } from '../data/coursesData';
 import { ACADEMIC_LEVELS } from '../data/academicLevels';
+import { Course } from '../types';
+import { fetchPublicCoursesWithCommercial, formatCoursePrice } from '../services/courseService';
 
 interface InscriptionRequestFormModalProps {
   isOpen: boolean;
@@ -39,6 +41,7 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
   const [submittedRequestNumber, setSubmittedRequestNumber] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [downloadingSubmittedPdf, setDownloadingSubmittedPdf] = useState(false);
+  const [liveCourses, setLiveCourses] = useState<Course[]>(COURSES);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -69,16 +72,25 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
     contact_authorization: true,
     privacy_acceptance: true,
     marketing_consent: false,
+    financiacion_aplazame_solicitada: false,
     signature_name: '',
     signature_date: new Date().toISOString().split('T')[0]
   });
 
-  // Bank transfer & submission state
+  // Bank transfer & promotional submission state
   const [submissionResult, setSubmissionResult] = useState<{
     request_number: string;
     modalidad_inscripcion?: string;
     referencia_transferencia?: string;
     importe_total?: number;
+    precio_final?: number;
+    es_promocion_apertura?: boolean;
+    promocion_nombre?: string;
+    precio_matricula_habitual?: number;
+    descuento_matricula?: number;
+    precio_matricula_aplicado?: number;
+    es_lista_espera?: boolean;
+    message?: string;
     bank_details?: {
       titular_cuenta?: string;
       iban?: string;
@@ -101,8 +113,13 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
       setReceiptUploadSuccess(null);
       setReceiptUploadError(null);
       setErrorMsg(null);
+      fetchPublicCoursesWithCommercial()
+        .then((data) => {
+          if (data && data.length > 0) setLiveCourses(data);
+        })
+        .catch(() => {});
       if (preselectedCourseName) {
-        const found = COURSES.find(c => c.id === preselectedCourseId || c.title === preselectedCourseName);
+        const found = liveCourses.find(c => c.id === preselectedCourseId || c.title === preselectedCourseName) || COURSES.find(c => c.id === preselectedCourseId || c.title === preselectedCourseName);
         setFormData(prev => ({
           ...prev,
           course_id: preselectedCourseId || (found ? found.id : prev.course_id),
@@ -338,14 +355,48 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
                 <CheckCircle2 className="w-10 h-10" />
               </div>
 
-              <div className="text-center space-y-1">
+              <div className="text-center space-y-2">
                 <h3 className="text-2xl font-black text-gray-900">
-                  ✅ Solicitud Registrada con Éxito
+                  {submissionResult?.es_lista_espera
+                    ? '⏳ Solicitud Registrada en Lista de Espera'
+                    : submissionResult?.es_promocion_apertura
+                    ? '🎉 ¡Plaza Promocional Reservada!'
+                    : '✅ Solicitud Registrada con Éxito'}
                 </h3>
-                <p className="text-gray-600 text-xs sm:text-sm max-w-lg mx-auto">
-                  Hemos generado tu expediente oficial. Se ha enviado un correo con copia del PDF a <strong>{formData.email}</strong>.
+                <p className="text-gray-700 text-xs sm:text-sm max-w-xl mx-auto leading-relaxed font-medium">
+                  {submissionResult?.es_promocion_apertura
+                    ? '¡Enhorabuena! Hemos recibido tu solicitud de matrícula con la promoción de apertura. Tu plaza promocional ha quedado reservada. Nuestro equipo se pondrá en contacto contigo para comprobar los requisitos de acceso y formalizar tu matrícula.'
+                    : submissionResult?.message ||
+                      `Hemos generado tu expediente oficial. Se ha enviado un correo con copia del PDF a ${formData.email}.`}
                 </p>
               </div>
+
+              {/* Promotional Summary Box on Confirmation Screen */}
+              {submissionResult?.es_promocion_apertura && (
+                <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 max-w-md mx-auto text-xs space-y-1.5 text-left">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Precio habitual de matrícula:</span>
+                    <span className="text-gray-400 line-through font-bold">
+                      {Number(submissionResult.precio_matricula_habitual ?? 250).toFixed(2)} €
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Descuento promoción de apertura:</span>
+                    <span className="text-emerald-700 font-extrabold">
+                      -{Number(submissionResult.descuento_matricula ?? 250).toFixed(2)} €
+                    </span>
+                  </div>
+                  <div className="flex justify-between pt-1.5 border-t border-emerald-200 text-sm">
+                    <span className="font-extrabold text-gray-900">Importe de matrícula reservado:</span>
+                    <span className="font-black text-emerald-700">
+                      {Number(submissionResult.precio_matricula_aplicado ?? 0).toFixed(2)} € (GRATIS)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-900 pt-1">
+                    Conservas este precio de matrícula incluso si se agotan posteriormente las plazas promocionales. El acceso al Campus Virtual se activará tras la revisión administrativa.
+                  </p>
+                </div>
+              )}
 
               {/* Unique Reference & Course Box */}
               <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-4 text-center max-w-md mx-auto">
@@ -366,8 +417,8 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
                 <p className="text-xs text-gray-700 mt-2 font-medium">Curso: <strong>{formData.course_name}</strong></p>
               </div>
 
-              {/* MODALIDAD A: COMPRA DIRECTA -> INSTRUCCIONES DE TRANSFERENCIA */}
-              {submissionResult?.modalidad_inscripcion === 'COMPRA_DIRECTA' ? (
+              {/* MODALIDAD A: COMPRA DIRECTA (solo si NO es promo 0€ ni lista de espera) -> INSTRUCCIONES DE TRANSFERENCIA */}
+              {!submissionResult?.es_promocion_apertura && !submissionResult?.es_lista_espera && submissionResult?.modalidad_inscripcion === 'COMPRA_DIRECTA' ? (
                 <div className="bg-indigo-50/70 border-2 border-indigo-200 rounded-2xl p-5 max-w-xl mx-auto space-y-4 text-left">
                   <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
                     <div className="flex items-center gap-2 text-indigo-950 font-black text-sm">
@@ -510,28 +561,100 @@ export const InscriptionRequestFormModal: React.FC<InscriptionRequestFormModalPr
             /* FORM CONTENT */
             <form onSubmit={handleSubmit} className="space-y-8">
 
-              {/* Course Modality Prominent Information Banner */}
+              {/* Course Promotional & Economic Summary Banner (Live from DB) */}
               {(() => {
-                const selectedCourse = COURSES.find(c => c.id === formData.course_id || c.title === formData.course_name || c.code === formData.course_code) || COURSES[0];
-                const isDirectPurchase = selectedCourse?.tipo_inscripcion === 'COMPRA_DIRECTA';
+                const selectedCourse =
+                  liveCourses.find(c => c.id === formData.course_id || c.code === formData.course_code || c.title === formData.course_name) ||
+                  liveCourses[0];
+                const promoAvailable = Boolean(selectedCourse?.promocion_disponible);
+                const fullWaitlist = Boolean(selectedCourse?.aforo_completo && selectedCourse?.lista_espera_activa);
+                const habitualFee = selectedCourse?.precio_matricula_habitual ?? 250;
+                const promoFee = selectedCourse?.precio_matricula_promocional ?? 0;
+                const discountAmt = promoAvailable ? Math.max(0, habitualFee - promoFee) : 0;
+                const appliedFee = promoAvailable ? promoFee : habitualFee;
+                const courseTuition = formatCoursePrice(selectedCourse);
+
                 return (
-                  <div className={`border-2 rounded-2xl p-4 sm:p-5 flex items-start gap-4 shadow-xs ${isDirectPurchase ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
-                    <div className={`p-2 text-white rounded-xl shrink-0 mt-0.5 shadow-sm ${isDirectPurchase ? 'bg-emerald-600' : 'bg-red-600'}`}>
-                      <Award className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className={`font-extrabold text-sm sm:text-base flex items-center gap-2 ${isDirectPurchase ? 'text-emerald-950' : 'text-red-900'}`}>
-                        {isDirectPurchase ? 'MODALIDAD A — COMPRA DIRECTA' : 'MODALIDAD B — SOLICITUD CON APROBACIÓN'}
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDirectPurchase ? 'bg-emerald-200 text-emerald-900' : 'bg-red-200 text-red-900'}`}>
-                          {isDirectPurchase ? 'Matriculación Directa' : 'Revisión Académica Previa'}
+                  <div className={`border-2 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs ${
+                    fullWaitlist
+                      ? 'bg-amber-50 border-amber-300'
+                      : promoAvailable
+                      ? 'bg-emerald-50/70 border-emerald-300'
+                      : 'bg-gray-50 border-gray-200'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/10 pb-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`p-2 text-white rounded-xl shrink-0 shadow-sm ${
+                          fullWaitlist ? 'bg-amber-600' : promoAvailable ? 'bg-[#DC2626]' : 'bg-gray-900'
+                        }`}>
+                          <Award className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#DC2626] block">
+                            {fullWaitlist
+                              ? 'Aforo Completo · Inscripción en Lista de Espera'
+                              : promoAvailable
+                              ? 'Oferta Especial de Apertura · Matrícula Gratis'
+                              : 'Resumen Económico de Matrícula'}
+                          </span>
+                          <h4 className="font-extrabold text-sm sm:text-base text-gray-950 leading-snug">
+                            {selectedCourse?.code ? `[${selectedCourse.code}] ` : ''}{formData.course_name}
+                          </h4>
+                        </div>
+                      </div>
+                      {promoAvailable && (
+                        <span className="px-3 py-1 rounded-full bg-[#DC2626] text-white text-xs font-black shadow-xs">
+                          {selectedCourse?.mensaje_disponibilidad || `${selectedCourse?.plazas_promocionales_disponibles ?? 15} plazas disponibles`}
                         </span>
-                      </h4>
-                      <p className={`text-xs sm:text-sm font-semibold mt-1 ${isDirectPurchase ? 'text-emerald-800' : 'text-red-700'}`}>
-                        {isDirectPurchase
-                          ? '“Esta especialidad permite tramitar la inscripción y avanzar al proceso de pago sin preaprobación previa de Secretaría. El campus se activará tras la confirmación y verificación administrativa del pago.”'
-                          : '“Esta especialidad requiere revisión previa de Secretaría sobre tus datos y requisitos académicos antes de autorizar el pago y la posterior activación de matrícula.”'}
-                      </p>
+                      )}
                     </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-white p-3.5 rounded-xl border border-gray-200/80">
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Precio habitual de matrícula:</span>
+                          <span className={promoAvailable ? 'text-gray-400 line-through font-bold' : 'font-extrabold text-gray-900'}>
+                            {habitualFee.toFixed(2)} €
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Descuento aplicado:</span>
+                          <span className={promoAvailable ? 'text-emerald-700 font-extrabold' : 'text-gray-500 font-semibold'}>
+                            {promoAvailable ? `-${discountAmt.toFixed(2)} €` : '0,00 €'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between pt-1.5 border-t border-gray-100 text-sm">
+                          <span className="font-extrabold text-gray-900">Importe de matrícula:</span>
+                          <span className={`font-black ${promoAvailable ? 'text-emerald-700' : 'text-gray-950'}`}>
+                            {appliedFee.toFixed(2)} € {promoAvailable && appliedFee === 0 ? '(GRATIS)' : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 sm:border-l sm:border-gray-100 sm:pl-3.5">
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Precio total de la formación:</span>
+                          <span className="font-extrabold text-gray-900">{courseTuition.priceLabel}</span>
+                        </div>
+                        <p className="text-[11px] text-gray-500 leading-relaxed">
+                          La gratuidad de apertura aplica <strong>exclusivamente al importe de la matrícula (0 €)</strong>, no al precio completo de la formación.
+                        </p>
+                        <label className="flex items-center gap-2 pt-1 text-[11px] font-semibold text-sky-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            name="financiacion_aplazame_solicitada"
+                            checked={formData.financiacion_aplazame_solicitada}
+                            onChange={handleChange}
+                            className="w-3.5 h-3.5 accent-sky-600"
+                          />
+                          <span>Deseo recibir información sobre financiación del curso (compatible con Aplazame)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-gray-700 font-medium leading-relaxed">
+                      <strong>Nota oficial:</strong> El envío de esta solicitud reserva tu plaza pero <strong>no activa automáticamente el Campus Virtual</strong> ni formaliza la matrícula definitiva hasta que Administración compruebe tus requisitos de acceso y contacte contigo.
+                    </p>
                   </div>
                 );
               })()}

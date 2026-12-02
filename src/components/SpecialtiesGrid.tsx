@@ -38,11 +38,13 @@ import {
 import { CourseInfoRequestModal } from './CourseInfoRequestModal';
 import { useWhatsappConfig } from '../utils/whatsappUtils';
 import { WhatsappCourseButton } from './WhatsappCourseButton';
+import { PromoSeatCounterBadge } from './OpeningCampaignBanner';
 
 interface SpecialtiesGridProps {
   onSelectCourse: (course: Course) => void;
   onOpenConsultation: () => void;
   onOpenInscription?: (course: Course) => void;
+  refreshTrigger?: number;
 }
 
 type TechnicalTrackId = 'all' | 'certificados' | 'ev' | 'diagnosis' | 'mecanica' | 'motos_prl';
@@ -122,7 +124,8 @@ function getCourseProfileTypes(course: Course): ProfileLevelFilter[] {
 export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({ 
   onSelectCourse, 
   onOpenConsultation,
-  onOpenInscription
+  onOpenInscription,
+  refreshTrigger = 0
 }) => {
   const [coursesList, setCoursesList] = useState<Course[]>(COURSES);
   const [infoRequestCourse, setInfoRequestCourse] = useState<Course | null>(null);
@@ -142,7 +145,7 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
     fetchPublicCoursesWithCommercial().then(data => {
       if (data && data.length > 0) setCoursesList(data);
     });
-  }, []);
+  }, [refreshTrigger]);
 
   const getTrackIcon = (id: TechnicalTrackId) => {
     switch (id) {
@@ -161,9 +164,13 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
   // Priority 3: Stable tie-breaker (code ASC)
   const sortedCourses = useMemo(() => {
     return [...coursesList].sort((a, b) => {
-      const aOpen = a.estado_disponibilidad === 'ABIERTA' ? 0 : 1;
-      const bOpen = b.estado_disponibilidad === 'ABIERTA' ? 0 : 1;
+      const aOpen = a.estado_disponibilidad === 'ABIERTA' ? 0 : a.estado_disponibilidad === 'COMPLETA' ? 1 : 2;
+      const bOpen = b.estado_disponibilidad === 'ABIERTA' ? 0 : b.estado_disponibilidad === 'COMPLETA' ? 1 : 2;
       if (aOpen !== bOpen) return aOpen - bOpen;
+
+      const aPromo = a.promocion_disponible ? 0 : 1;
+      const bPromo = b.promocion_disponible ? 0 : 1;
+      if (aPromo !== bPromo) return aPromo - bPromo;
 
       const aOrder = a.orden_visualizacion || 0;
       const bOrder = b.orden_visualizacion || 0;
@@ -560,6 +567,13 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
                       </div>
                     </div>
 
+                    {/* Real-Time Promotional Seat Counter & Progress Bar (Live from DB) */}
+                    {(course.promocion_disponible || course.promocion_agotada || course.aforo_completo) && (
+                      <div className="px-4 pt-3.5">
+                        <PromoSeatCounterBadge course={course} compact />
+                      </div>
+                    )}
+
                     {/* Interactive Micro-Tabs Bar inside Card (Does not stretch card height) */}
                     <div className="px-4 pt-3.5">
                       <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200 text-xs">
@@ -680,7 +694,20 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
                       <span>Ficha y Temario</span>
                     </button>
 
-                    {!avail.isOpen ? (
+                    {course.aforo_completo && course.lista_espera_activa ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onOpenInscription) onOpenInscription(course);
+                          else onSelectCourse(course);
+                        }}
+                        id={`btn-waitlist-${course.id}`}
+                        className="w-1/2 py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[42px] shadow-xs"
+                      >
+                        <span>Lista de espera</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : !avail.isOpen ? (
                       <WhatsappCourseButton
                         id={`btn-solicitar-info-${course.id}`}
                         course={course}
@@ -690,6 +717,19 @@ export const SpecialtiesGrid: React.FC<SpecialtiesGridProps> = ({
                         iconClassName="w-3.5 h-3.5 shrink-0 text-[#25D366]"
                         className="w-1/2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[42px]"
                       />
+                    ) : course.promocion_disponible ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onOpenInscription) onOpenInscription(course);
+                          else onSelectCourse(course);
+                        }}
+                        id={`btn-reserva-${course.id}`}
+                        className="w-1/2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#B91C1C] hover:from-red-500 hover:to-red-700 text-white text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer min-h-[42px] shadow-md shadow-red-600/25"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>Reservar matrícula gratis</span>
+                      </button>
                     ) : course.tipo_inscripcion === 'COMPRA_DIRECTA' ? (
                       <button
                         type="button"
