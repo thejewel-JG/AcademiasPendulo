@@ -836,18 +836,18 @@ export const WORKSHOPS = [
     equipment: ["Elevadores hidráulicos homologados", "Equipos de diagnosis Bosch KTS", "Osciloscopios 4 canales PicoScope", "Paneles de calibración de ADAS multimarca"],
     image: "/images/talleres/taller-pendulo-01.jpg",
     gallery: [
-      { src: "/images/talleres/taller-pendulo-01.jpg", alt: "Fachada exterior de Academias Péndulo en Carrera Doctoral 26, Almería", caption: "Fachada principal · Carrera Doctoral 26, Almería" },
-      { src: "/images/talleres/taller-pendulo-02.jpg", alt: "Entrada principal de Academias Péndulo Formación en Automoción", caption: "Acceso principal · Academias Péndulo" },
-      { src: "/images/talleres/taller-pendulo-03.jpg", alt: "Despacho de Atención al Alumnado en Academias Péndulo", caption: "Atención al Alumnado y Secretaría" },
-      { src: "/images/talleres/taller-pendulo-04.jpg", alt: "Aula teórica equipada con proyector y portátiles individuales", caption: "Aula de formación teórica y audiovisual" },
-      { src: "/images/talleres/taller-pendulo-05.jpg", alt: "Puestos individuales equipados con ordenadores portátiles y pizarra", caption: "Puestos individuales equipados" },
-      { src: "/images/talleres/taller-pendulo-06.jpg", alt: "Vista general del aula de informática y formación técnica", caption: "Aula completa climatizada" },
-      { src: "/images/talleres/taller-pendulo-07.jpg", alt: "Zona de taller con dos elevadores hidráulicos y vehículos reales", caption: "Elevadores hidráulicos y vehículos reales" },
-      { src: "/images/talleres/taller-pendulo-08.jpg", alt: "Vista general de la nave-taller homologada de Academias Péndulo", caption: "Nave-taller homologada en Almería" },
-      { src: "/images/talleres/taller-pendulo-09.jpg", alt: "Área de diagnosis electrónica y vehículos de última generación", caption: "Área de diagnosis y electromecánica" },
-      { src: "/images/talleres/taller-pendulo-10.jpg", alt: "Prensa hidráulica, zona de baterías y banco de herramientas", caption: "Prensa hidráulica y banco de trabajo" },
-      { src: "/images/talleres/taller-pendulo-11.jpg", alt: "Motor real sobre mesa elevadora hidráulica para prácticas de mecánica", caption: "Motor y mecánica práctica real" },
-      { src: "/images/talleres/taller-pendulo-12.jpg", alt: "Puerta de acceso al Aula de Prácticas de Academias Péndulo", caption: "Acceso al Aula de Prácticas" }
+      { src: "/images/talleres/taller-pendulo-01.jpg", alt: "Fachada exterior de Academias Péndulo en Carrera Doctoral 26, Almería", caption: "Fachada principal · Carrera Doctoral 26, Almería", position: "center 48%" },
+      { src: "/images/talleres/taller-pendulo-02.jpg", alt: "Entrada principal de Academias Péndulo Formación en Automoción", caption: "Acceso principal · Academias Péndulo", position: "center 36%" },
+      { src: "/images/talleres/taller-pendulo-03.jpg", alt: "Despacho de Atención al Alumnado en Academias Péndulo", caption: "Atención al Alumnado y Secretaría", position: "center 48%" },
+      { src: "/images/talleres/taller-pendulo-04.jpg", alt: "Aula teórica equipada con proyector y portátiles individuales", caption: "Aula de formación teórica y audiovisual", position: "center 52%" },
+      { src: "/images/talleres/taller-pendulo-05.jpg", alt: "Puestos individuales equipados con ordenadores portátiles y pizarra", caption: "Puestos individuales equipados", position: "center 40%" },
+      { src: "/images/talleres/taller-pendulo-06.jpg", alt: "Vista general del aula de informática y formación técnica", caption: "Aula completa climatizada", position: "center 56%" },
+      { src: "/images/talleres/taller-pendulo-07.jpg", alt: "Zona de taller con dos elevadores hidráulicos y vehículos reales", caption: "Elevadores hidráulicos y vehículos reales", position: "center 38%" },
+      { src: "/images/talleres/taller-pendulo-08.jpg", alt: "Vista general de la nave-taller homologada de Academias Péndulo", caption: "Nave-taller homologada en Almería", position: "center 54%" },
+      { src: "/images/talleres/taller-pendulo-09.jpg", alt: "Área de diagnosis electrónica y vehículos de última generación", caption: "Área de diagnosis y electromecánica", position: "center 38%" },
+      { src: "/images/talleres/taller-pendulo-10.jpg", alt: "Prensa hidráulica, zona de baterías y banco de herramientas", caption: "Prensa hidráulica y banco de trabajo", position: "center 42%" },
+      { src: "/images/talleres/taller-pendulo-11.jpg", alt: "Motor real sobre mesa elevadora hidráulica para prácticas de mecánica", caption: "Motor y mecánica práctica real", position: "center 46%" },
+      { src: "/images/talleres/taller-pendulo-12.jpg", alt: "Puerta de acceso al Aula de Prácticas de Academias Péndulo", caption: "Acceso al Aula de Prácticas", position: "center 36%" }
     ]
   },
   {
@@ -858,7 +858,7 @@ export const WORKSHOPS = [
     equipment: ["Bancos elevadores de motocicletas", "Comprobadores de baterías de litio y controladoras 36V/48V", "Desmontadoras de ruedas de scooter"],
     image: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg",
     gallery: [
-      { src: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg", alt: "Taller de Motocicletas y Vehículos de Movilidad Personal (VMP)", caption: "Taller de Motocicletas y VMP" }
+      { src: "https://res.cloudinary.com/dj3wfhav2/image/upload/v1788989685/Bicycle_restoration_on_workbench_202609092333_grhubd.jpg", alt: "Taller de Motocicletas y Vehículos de Movilidad Personal (VMP)", caption: "Taller de Motocicletas y VMP", position: "center" }
     ]
   }
 ];

@@ -133,24 +133,15 @@ export const WorkshopsGallery: React.FC = () => {
           {/* Right Column: Selected Workshop Detail & Auto/Manual Photo Carousel */}
           <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-lg relative overflow-hidden">
             
-            {/* Visual Photo Carousel Card */}
+            {/* Visual Photo Carousel Card - Full-bleed edge-to-edge */}
             <div
-              className="relative h-80 sm:h-[430px] rounded-2xl overflow-hidden mb-4 bg-gray-950 select-none group"
+              className="relative h-[340px] sm:h-[460px] rounded-2xl overflow-hidden mb-4 bg-gray-900 select-none group"
               onMouseEnter={() => setIsPaused(true)}
               onMouseLeave={() => setIsPaused(false)}
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
             >
-              {/* Ambient blurred backdrop so vertical photos fill the frame cleanly without harsh cropping */}
-              <img
-                src={activeSlide.src}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 transition-opacity duration-500 pointer-events-none"
-              />
-
-              {/* Main crisp photo */}
+              {/* Main crisp full-bleed photo with custom per-photo focal point */}
               <img
                 key={activeSlide.src}
                 src={activeSlide.src}
@@ -158,9 +149,8 @@ export const WorkshopsGallery: React.FC = () => {
                 loading={currentSlide === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className={`relative z-10 w-full h-full transition-opacity duration-500 ${
-                  hasMultipleSlides ? 'object-contain' : 'object-cover img-zoom'
-                }`}
+                style={{ objectPosition: activeSlide.position || 'center' }}
+                className="w-full h-full object-cover transition-all duration-500"
               />
 
               {/* Subtle bottom gradient for badge legibility */}
